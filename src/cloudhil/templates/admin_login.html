@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Admin — Cloudhil{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <h1>Administration</h1>
+  {% if error %}
+  <p class="flash error" style="color:var(--bad);font-weight:600;margin-bottom:1rem;">{{ error }}</p>
+  {% endif %}
+  <form class="stack" method="post" action="/admin/login">
+    <label>{% if lang == 'fr' %}Mot de passe ou jeton{% else %}Password or token{% endif %}
+      <input type="password" name="password" autocomplete="current-password" autofocus required>
+    </label>
+    <p>
+      <button class="btn btn-primary" type="submit">{% if lang == 'fr' %}Connexion{% else %}Log in{% endif %}</button>
+    </p>
+  </form>
+</div></section>
+{% endblock %}

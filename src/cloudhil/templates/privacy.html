@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Confidentialité — Cloudhil{% else %}Privacy — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Ce que Cloudhil conserve : tâches de flash, identifiants hachés, jetons OAuth du connecteur.{% else %}How Cloudhil stores firmware jobs, hashed identifiers, and Claude connector OAuth tokens.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <p class="eyebrow">{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</p>
+  <h1>{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</h1>
+  <p class="lead">{% if lang == 'fr' %}Cloudhil flashe le firmware que vous envoyez, puis l’efface. Cette page couvre le site, l’API HTTPS et le connecteur MCP à <code>https://cloudhil.com/mcp</code>.{% else %}Cloudhil flashes firmware you send onto real MCU benches, then erases them. This page is the privacy policy for the site, the HTTPS API, and the remote MCP connector at <code>https://cloudhil.com/mcp</code>.{% endif %}</p>
+</div></section>
+<section><div class="wrap prose">
+  {% if lang == 'fr' %}
+  <h2>Ce que nous collectons</h2>
+  <ul>
+    <li>Images firmware le temps d’un flash (ELF/BIN/HEX, 2&nbsp;Mio max).</li>
+    <li>Résultats : mots de mailbox, capture UART, identifiant de carte, statut. Aucune adresse ni clé en clair.</li>
+    <li>Notes de retour (500 caractères max). Les e-mails, s’ils sont donnés, sont hachés.</li>
+    <li>Adresses IP hachées avant stockage. Les limites de débit utilisent l’IP vive, puis l’oublient.</li>
+    <li>Empreintes des clés d’agent (la clé <code>ch_</code> brute n’est montrée qu’une fois).</li>
+    <li>Identifiants OAuth, URI de redirection, codes et jetons hachés.</li>
+  </ul>
+  <p>Ne mettez pas de secrets dans le firmware ni dans les notes.</p>
+  <h2>Usage</h2>
+  <p>Le firmware est copié sur l’hôte de flash (un Raspberry Pi sur un réseau privé), programmé, observé au plus 20 secondes, puis effacé. Les fichiers temporaires du Pi sont supprimés. Les tâches one-shot laissent le microcontrôleur effacé.</p>
+  <p>OAuth sert à connecter Claude et d’autres clients MCP sans coller de clé. Le consentement crée une clé d’agent liée à cet accord. Les arguments (carte, ELF) servent à la tâche, pas à entraîner un modèle ici.</p>
+  <h2>Conservation</h2>
+  <p>Les métadonnées vivent dans SQLite sur le VPS. Les octets du firmware ne forment pas une bibliothèque : fichier temporaire, puis suppression. Les notes restent jusqu’à votre demande d’effacement. Les codes OAuth expirés sont purgés.</p>
+  <h2>Tiers</h2>
+  <ul>
+    <li>Anthropic — si vous ajoutez le connecteur dans Claude, leur client appelle notre URL MCP et nos points OAuth.</li>
+    <li>L’hôte de flash est notre Raspberry Pi. La sonde n’est jamais exposée (pas de GDB, pas de SSH client).</li>
+  </ul>
+  <h2>Cookies</h2>
+  <p>Les formulaires HTML (retour, consentement OAuth) posent un cookie CSRF HttpOnly. Le point MCP n’utilise pas de cookie : un jeton Bearer après OAuth.</p>
+  <h2>Contact</h2>
+  <p>Questions ou effacement : <a href="mailto:{{ contact }}">{{ contact }}</a>. N’envoyez ni firmware ni secrets.</p>
+  {% else %}
+  <h2>What we collect</h2>
+  <ul>
+    <li>Firmware images for the duration of a flash job (ELF/BIN/HEX, max 2&nbsp;MiB).</li>
+    <li>Job results: mailbox words, UART capture, board id, status. No client address or key in clear.</li>
+    <li>Waitlist notes (max 500 characters). Emails, if given, are stored hashed.</li>
+    <li>Client IP addresses hashed before storage. Rate limits use the live IP, then drop it.</li>
+    <li>Agent API key hashes (the raw <code>ch_</code> key is shown once and not stored in clear).</li>
+    <li>OAuth client ids, redirect URIs, hashed authorization codes, hashed access and refresh tokens.</li>
+  </ul>
+  <p>Do not put secrets in firmware or in waitlist notes. Do not send payment-card data: Cloudhil takes no payment.</p>
+  <h2>How we use it</h2>
+  <p>Firmware is copied to the flash host (a Raspberry Pi on a private mesh), programmed, observed for at most 20 seconds, then erased. Temporary files on the Pi are deleted after the job. Oneshot jobs leave the MCU erased.</p>
+  <p>OAuth exists so Claude (and other MCP clients) can connect without pasting an API key. Consent creates a Cloudhil agent key bound to that grant. Tool arguments (board, ELF) are processed to run the job and are not used to train models here.</p>
+  <h2>Storage and retention</h2>
+  <p>Job metadata and events live in SQLite on the Cloudhil VPS. Firmware bytes are not kept as a long-term library: they sit in a temp file for the job, then are removed. Waitlist notes stay until you ask us to delete them. Expired OAuth codes and refresh tokens are purged.</p>
+  <h2>Third parties</h2>
+  <ul>
+    <li>Anthropic — if you add the Cloudhil connector in Claude, their client calls our MCP URL and our OAuth endpoints from their infrastructure.</li>
+    <li>The flash host is our Raspberry Pi. The debug probe is never exposed (no GDB, no SSH for clients).</li>
+  </ul>
+  <h2>Cookies</h2>
+  <p>HTML forms (feedback, OAuth consent) set an HttpOnly CSRF cookie. The MCP endpoint does not use cookies; it uses a Bearer token after OAuth.</p>
+  <h2>Contact</h2>
+  <p>Questions or deletion requests: <a href="mailto:{{ contact }}">{{ contact }}</a>. Do not email firmware or secrets.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

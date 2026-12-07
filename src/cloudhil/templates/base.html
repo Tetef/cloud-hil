@@ -1,0 +1,87 @@
+<!doctype html>
+{% set lang = lang|default('en') %}
+{% set i18n = i18n|default(false) %}
+{% set href_en = href_en|default('/') %}
+{% set href_fr = href_fr|default('/fr/') %}
+{% set canon = canon|default('https://cloudhil.com/') %}
+{% set alt_en = alt_en|default('https://cloudhil.com/') %}
+{% set alt_fr = alt_fr|default('https://cloudhil.com/fr/') %}
+{% set pfx = '/fr' if lang == 'fr' else '' %}
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Cloudhil — test firmware on a real board{% endblock %}</title>
+  <meta name="description" content="{% block description %}Cloudhil: remote hardware-in-the-loop. Compile locally, send an ELF, read UART or the NNOK mailbox on real STM32 and LPC boards. Not a simulator.{% endblock %}">
+  <link rel="canonical" href="{% block canonical %}{{ canon }}{% endblock %}">
+  {% if i18n %}
+  <link rel="alternate" hreflang="en" href="{{ alt_en }}">
+  <link rel="alternate" hreflang="fr" href="{{ alt_fr }}">
+  <link rel="alternate" hreflang="x-default" href="{{ alt_en }}">
+  {% endif %}
+  <meta property="og:title" content="{% block ogtitle %}Cloudhil{% endblock %}">
+  <meta property="og:description" content="{% block ogdesc %}Real STM32 and LPC boards for agents and humans. Not a simulator.{% endblock %}">
+  <meta property="og:url" content="{{ canon }}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://cloudhil.com/static/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://cloudhil.com/static/og.png">
+  <link rel="preload" href="/fonts/plex-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}-bench7">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body data-service="cloudhil">
+  <a class="skip" href="#content">{% if lang == 'fr' %}Aller au contenu{% else %}Skip to content{% endif %}</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="logo" href="{{ pfx }}/"><i></i> Cloudhil</a>
+      <ul>
+        <li><a href="{{ pfx }}/#benches">{% if lang == 'fr' %}Cartes{% else %}Boards{% endif %}</a></li>
+        <li><a href="{{ pfx }}/#how">{% if lang == 'fr' %}Comment ça marche{% else %}How it works{% endif %}</a></li>
+        <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Démarrage rapide{% else %}Quick start{% endif %}</a></li>
+        <li><a href="/docs">API</a></li>
+      </ul>
+      <div class="end">
+        {% if i18n %}
+        <a class="lang" href="{{ href_en }}" hreflang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>EN</a>
+        <a class="lang" href="{{ href_fr }}" hreflang="fr" {% if lang == 'fr' %}aria-current="true"{% endif %}>FR</a>
+        {% endif %}
+        <a class="btn btn-accent btn-sm" href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Premier flash{% else %}First flash{% endif %}</a>
+      </div>
+    </div>
+  </header>
+  <main id="content">{% block body %}{% endblock %}</main>
+  <footer>
+    <div class="wrap">
+      <div class="cols">
+        <div>
+          <a class="logo" href="{{ pfx }}/"><i></i> Cloudhil</a>
+          <p>{% if lang == 'fr' %}Un banc de test matériel que les agents IA pilotent tout seuls. Fait en France.{% else %}A hardware test bench AI agents drive on their own. Made in France.{% endif %}</p>
+        </div>
+        <div>
+          <h2>{% if lang == 'fr' %}Pour les agents{% else %}For agents{% endif %}</h2>
+          <ul>
+            <li><a href="/install.md">install.md</a></li>
+            <li><a href="/llms.txt">llms.txt</a></li>
+            <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Documentation{% else %}Documentation{% endif %}</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Cloudhil</h2>
+          <ul>
+            <li><a href="https://tinab.com/contact">{% if lang == 'fr' %}Contact{% else %}Contact{% endif %}</a></li>
+            <li><a href="{{ pfx }}/privacy">{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</a></li>
+            <li><a href="{{ pfx }}/terms">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</a></li>
+            <li><a href="https://tinab.com/mentions-legales/">{% if lang == 'fr' %}Mentions légales{% else %}Legal notice{% endif %}</a></li>
+            <li><a href="/docs">{% if lang == 'fr' %}API (Swagger){% else %}API (Swagger){% endif %}</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="legal"><span>© 2026 Cloudhil</span><span>v{{ version }}</span></div>
+    </div>
+  </footer>
+  <script src="/static/site.js?v={{ version }}-bench6"></script>
+</body>
+</html>

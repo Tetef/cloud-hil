@@ -1,0 +1,173 @@
+
+There are no discarded input sections
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ROM              0x34180400         0x0003fc00         xrw
+RAM              0x341c0000         0x00040000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD /tmp/cc1EvVWI.o
+LOAD /tmp/ccgMxFJH.o
+                0x34200000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
+                0x341ff800                        _sstack = (_estack - _Min_Stack_Size)
+                0x00000200                        _Min_Heap_Size = 0x200
+                0x00000800                        _Min_Stack_Size = 0x800
+
+.isr_vector     0x34180400        0x8
+                0x34180400                        . = ALIGN (0x4)
+ *(.isr_vector)
+ .isr_vector    0x34180400        0x8 /tmp/cc1EvVWI.o
+                0x34180400                g_vectors
+                0x34180408                        . = ALIGN (0x4)
+
+.text           0x34180408      0x190
+                0x34180408                        . = ALIGN (0x4)
+ *(.text)
+ .text          0x34180408       0x94 /tmp/cc1EvVWI.o
+                0x34180408                Reset_Handler
+                0x34180498                Default_Handler
+ .text          0x3418049c        0x0 /tmp/ccgMxFJH.o
+ *(.text*)
+ .text.startup  0x3418049c       0xfc /tmp/ccgMxFJH.o
+                0x3418049c                main
+ *(.glue_7)
+ .glue_7        0x34180598        0x0 linker stubs
+ *(.glue_7t)
+ .glue_7t       0x34180598        0x0 linker stubs
+ *(.eh_frame)
+ *(.RamFunc)
+ *(.RamFunc*)
+ *(.init)
+ *(.fini)
+                0x34180598                        . = ALIGN (0x4)
+                0x34180598                        _etext = .
+
+.vfp11_veneer   0x34180598        0x0
+ .vfp11_veneer  0x34180598        0x0 linker stubs
+
+.v4_bx          0x34180598        0x0
+ .v4_bx         0x34180598        0x0 linker stubs
+
+.iplt           0x34180598        0x0
+ .iplt          0x34180598        0x0 /tmp/cc1EvVWI.o
+
+.rodata         0x34180598       0x60
+                0x34180598                        . = ALIGN (0x4)
+ *(.rodata)
+ .rodata        0x34180598       0x60 /tmp/ccgMxFJH.o
+ *(.rodata*)
+                0x341805f8                        . = ALIGN (0x4)
+
+.rel.dyn        0x341805f8        0x0
+ .rel.iplt      0x341805f8        0x0 /tmp/cc1EvVWI.o
+
+.ARM.extab      0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+ *(.ARM.extab* .gnu.linkonce.armextab.*)
+                0x341805f8                        . = ALIGN (0x4)
+
+.ARM            0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+                0x341805f8                        __exidx_start = .
+ *(.ARM.exidx*)
+                0x341805f8                        __exidx_end = .
+                0x341805f8                        . = ALIGN (0x4)
+
+.preinit_array  0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+                [!provide]                        PROVIDE (__preinit_array_start = .)
+ *(.preinit_array*)
+                [!provide]                        PROVIDE (__preinit_array_end = .)
+                0x341805f8                        . = ALIGN (0x4)
+
+.init_array     0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+                [!provide]                        PROVIDE (__init_array_start = .)
+ *(SORT_BY_NAME(.init_array.*))
+ *(.init_array*)
+                [!provide]                        PROVIDE (__init_array_end = .)
+                0x341805f8                        . = ALIGN (0x4)
+
+.fini_array     0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+                [!provide]                        PROVIDE (__fini_array_start = .)
+ *(SORT_BY_NAME(.fini_array.*))
+ *(.fini_array*)
+                [!provide]                        PROVIDE (__fini_array_end = .)
+                0x341805f8                        . = ALIGN (0x4)
+                0x341805f8                        _sidata = LOADADDR (.data)
+
+.data           0x341c0000        0x0 load address 0x341805f8
+                0x341c0000                        . = ALIGN (0x4)
+                0x341c0000                        _sdata = .
+ *(.data)
+ .data          0x341c0000        0x0 /tmp/cc1EvVWI.o
+ .data          0x341c0000        0x0 /tmp/ccgMxFJH.o
+ *(.data*)
+                0x341c0000                        . = ALIGN (0x4)
+                0x341c0000                        _edata = .
+
+.igot.plt       0x341c0000        0x0 load address 0x341805f8
+ .igot.plt      0x341c0000        0x0 /tmp/cc1EvVWI.o
+
+.noncacheable   0x341c0000        0x0 load address 0x341805f8
+                0x341c0000                        . = ALIGN (0x8)
+                0x341c0000                        __snoncacheable = .
+ *(.noncacheable)
+                0x341c0000                        . = ALIGN (0x8)
+                0x341c0000                        __enoncacheable = .
+
+.gnu.sgstubs    0x341805f8        0x0
+                0x341805f8                        . = ALIGN (0x4)
+ *(.gnu.sgstubs*)
+                0x341805f8                        . = ALIGN (0x4)
+                0x341805f8                        . = ALIGN (0x4)
+
+.bss            0x341c0000       0x1c
+                0x341c0000                        _sbss = .
+                0x341c0000                        __bss_start__ = _sbss
+ *(.bss)
+ .bss           0x341c0000        0x0 /tmp/cc1EvVWI.o
+ .bss           0x341c0000       0x1c /tmp/ccgMxFJH.o
+                0x341c0000                nn_out
+                0x341c0010                nn_pass
+                0x341c0014                nn_fail
+                0x341c0018                nn_magic
+ *(.bss*)
+ *(COMMON)
+                0x341c001c                        . = ALIGN (0x4)
+                0x341c001c                        _ebss = .
+                0x341c001c                        __bss_end__ = _ebss
+
+._user_heap_stack
+                0x341c001c      0xa04
+                0x341c0020                        . = ALIGN (0x8)
+ *fill*         0x341c001c        0x4 
+                [!provide]                        PROVIDE (end = .)
+                [!provide]                        PROVIDE (_end = .)
+                0x341c0220                        . = (. + _Min_Heap_Size)
+ *fill*         0x341c0020      0x200 
+                0x341c0a20                        . = (. + _Min_Stack_Size)
+ *fill*         0x341c0220      0x800 
+                0x341c0a20                        . = ALIGN (0x8)
+
+/DISCARD/
+
+.ARM.attributes
+                0x00000000       0x3e
+ *(.ARM.attributes)
+ .ARM.attributes
+                0x00000000       0x3e /tmp/cc1EvVWI.o
+ .ARM.attributes
+                0x0000003e       0x3e /tmp/ccgMxFJH.o
+OUTPUT(nn.elf elf32-littlearm)
+LOAD linker stubs
+
+.comment        0x00000000       0x26
+ .comment       0x00000000       0x26 /tmp/cc1EvVWI.o
+                                 0x27 (size before relaxing)
+ .comment       0x00000026       0x27 /tmp/ccgMxFJH.o

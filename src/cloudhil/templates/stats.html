@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Activité — Cloudhil{% else %}Stats — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Compteurs publics de Cloudhil.{% else %}Public Cloudhil counters.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <h1>{% if lang == 'fr' %}Activité{% else %}Activity{% endif %}</h1>
+  <ul class="stats">
+    <li>{% if lang == 'fr' %}Événements{% else %}Events{% endif %} <strong>{{ stats.events }}</strong></li>
+    <li>{% if lang == 'fr' %}Retours{% else %}Waitlist{% endif %} <strong>{{ stats.waitlist }}</strong></li>
+    <li>{% if lang == 'fr' %}Clés d’agent{% else %}Agent keys{% endif %} <strong>{{ stats.agent_keys }}</strong></li>
+    <li>{% if lang == 'fr' %}Tâches{% else %}Jobs{% endif %} <strong>{{ stats.jobs }}</strong></li>
+  </ul>
+</div></section>
+<section><div class="wrap prose">
+  <h2>{% if lang == 'fr' %}Par type{% else %}By kind{% endif %}</h2>
+  <ul>
+    {% for k, n in stats.by_kind.items() %}
+    <li><code>{{ k }}</code> {{ n }}</li>
+    {% endfor %}
+  </ul>
+  {% if notes is not none %}
+  <h2>{% if lang == 'fr' %}Notes{% else %}Interest notes{% endif %}</h2>
+  {% if notes %}
+  <ul>
+    {% for n in notes %}
+    <li>{{ n.ts }} · {{ n.kind }}{% if n.has_email %} · email{% endif %} — {{ n.note }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>{% if lang == 'fr' %}Aucune note.{% else %}No notes yet.{% endif %}</p>
+  {% endif %}
+  {% endif %}
+</div></section>
+{% endblock %}

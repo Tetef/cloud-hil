@@ -1,0 +1,33 @@
+# Who does NOT count as a real outside user of Cloudhil.
+# Read by bin/cloudhil-real-users. Edit freely: nothing here is a secret.
+#
+# Private entries (a home address, a relative's key) go in
+#   config/usage-exclusions.local.toml
+# Same format, merged with this file, never committed (see .gitignore).
+#
+# A flash is excluded when its API key, its voucher OR its address matches.
+
+# Networks excluded as a whole. The server stores the class of the address,
+# not the address: loopback (localhost), private (10/8, 172.16/12, 192.168/16, fc00::/7),
+# tailnet (100.64/10: the bench Raspberry Pi and the mesh), link_local.
+scopes = ["loopback", "private", "tailnet", "link_local"]
+
+[[exclude]]
+ip = "192.0.2.10"
+reason = "VPS: our bots and internal tests"
+
+# More entries, one block each. Use ONE of ip / ip_hash / key / voucher:
+#
+# [[exclude]]
+# ip = "203.0.113.0/24"        # address or range (up to 65536 addresses)
+# reason = "office"
+#
+# [[exclude]]
+# key = "ch_AbCdEfG"           # public prefix of an API key (first 10 characters),
+# reason = "test key"          # or the start of the key fingerprint shown by the report
+#
+# [[exclude]]
+# voucher = "1a2b3c4d"         # start of the voucher fingerprint shown by the report
+# reason = "voucher we bought ourselves"
+#
+# Fingerprint of a value without storing it:  bin/cloudhil-real-users --fingerprint

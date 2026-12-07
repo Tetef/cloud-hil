@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Merci — Cloudhil{% else %}Feedback — Cloudhil{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <h1>{% if lang == 'fr' %}{% if added %}Noté.{% else %}Déjà reçu.{% endif %}{% else %}{% if added %}Noted.{% else %}Already listed.{% endif %}{% endif %}</h1>
+  <p class="lead">{% if lang == 'fr' %}{% if added %}Merci.{% else %}Déjà enregistré.{% endif %}{% else %}{% if added %}Thanks.{% else %}Already registered.{% endif %}{% endif %}</p>
+  <p><a class="btn btn-primary" href="{% if lang == 'fr' %}/fr/{% else %}/{% endif %}">{% if lang == 'fr' %}Retour{% else %}Back{% endif %}</a></p>
+</div></section>
+{% endblock %}

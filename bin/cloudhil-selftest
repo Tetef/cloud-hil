@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Bench self-test: flash the official hello on one or all boards and time it.
+
+Operator tool, run on the server itself. It is exempt from the daily flash limits because nothing
+is uploaded: the image is the hello built from hello/hello.c. The service
+refuses this route from anywhere but the loopback interface, and the weekly
+count of real users leaves these flashes out.
+
+  bin/cloudhil-selftest                      every board, 2 s run each
+  bin/cloudhil-selftest nucleo-f4            one board
+  bin/cloudhil-selftest --runs 3             three flashes per board
+  bin/cloudhil-selftest --uart-seconds 20    full 20 s run window
+  bin/cloudhil-selftest --json               full answers
+  bin/cloudhil-selftest --fmt bin nucleo-f4  same hello as a raw .bin
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BOARDS = ["nucleo-f4", "disco-h7", "nucleo-n6", "lpc55569-evk"]
+URL = "http://127.0.0.1:8090/internal/selftest"
+
+
+def run(url: str, board: str, uart_seconds: float, fmt: str) -> tuple[int, float, dict]:
+    query = urllib.parse.urlencode({"board": board, "uart_seconds": uart_seconds, "fmt": fmt})
+    req = urllib.request.Request(f"{url}?{query}", data=b"", method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    t0 = time.time()
+    try:
+        with opener.open(req, timeout=300) as resp:
+            code, body = resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        code, body = exc.code, exc.read()
+    took = time.time() - t0
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except ValueError:
+        data = {"raw": body[:300].decode("latin-1")}
+    return code, took, data
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("boards", nargs="*", default=BOARDS)
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--uart-seconds", type=float, default=2.0)
+    ap.add_argument("--fmt", choices=["elf", "bin"], default="elf")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--url", default=URL)
+    args = ap.parse_args()
+    bad = 0
+    for board in args.boards:
+        for n in range(1, max(1, args.runs) + 1):
+            code, took, data = run(args.url, board, args.uart_seconds, args.fmt)
+            if args.json:
+                print(json.dumps({"board": board, "run": n, "http": code, "client_s": round(took, 1), "answer": data}, indent=1))
+                bad += 0 if data.get("ok") else 1
+                continue
+            summary = data.get("summary") or (data.get("error") or {}).get("summary") or {}
+            result = data.get("result") or {}
+            print(f"{board} run {n}: http {code}, {took:.1f} s seen by the caller")
+            print(f"  {summary.get('text') or data}")
+            if result.get("timings"):
+                print(f"  steps: {json.dumps(result['timings'])}")
+            serial = summary.get("serial") or ""
+            print(f"  serial ({summary.get('serial_bytes', 0)} bytes): {serial!r}")
+            if summary.get("verdict") != "pass" or not serial.strip():
+                bad += 1
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

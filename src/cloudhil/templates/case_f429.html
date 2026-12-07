@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% set fr = lang == 'fr' %}
+{% set job = '55a44d094f0af392' %}
+{% set src = '/static/cases/stm32f429-crc32-fir/bench.c' %}
+{% set job2 = 'a5ca8bee0e4858ce' %}
+{% set src2 = '/static/cases/stm32f429-crc32-fir/bench-noipa.c' %}
+{% set job3 = '2b6109821ec0cc32' %}
+{% set job4 = 'dffbd89b2428c2f8' %}
+{% set ld4 = '/static/cases/stm32f429-crc32-fir/h7-dtcm.ld' %}
+{% if fr %}
+{% set faq = [
+  ["Peut-on tester un firmware STM32 sans avoir la carte ?", "Oui. Vous compilez sur votre machine, vous envoyez le fichier ELF à Cloudhil par une requête HTTPS, et il est programmé sur une vraie NUCLEO-F429ZI branchée à un banc. Le résultat revient en JSON, puis la carte est effacée. L'essai " ~ job ~ " décrit sur cette page a été fait ainsi."],
+  ["Est-ce un simulateur ?", "Non. La sonde de débogage a identifié un cœur Cortex-M4 r0p1 réel, a programmé puis vérifié la mémoire flash, et le temps a été compté par le timer matériel TIM2 de la puce."],
+  ["Combien de temps prend un essai à distance ?", "86 secondes pour cet essai, entre l'envoi du fichier et la réception du résultat : programmation, vérification, 2 secondes d'exécution, lecture du résultat et effacement compris. Depuis le 17 novembre 2026, le banc n'efface plus que ce qui a été écrit : un essai de 2 secondes revient en 10 à 35 secondes environ. Le second essai de cette page, le 18 novembre 2026, est revenu en 28,6 secondes."],
+  ["Comment le firmware renvoie-t-il son résultat ?", "Il écrit sept mots de 32 bits à une adresse fixe de la mémoire vive, la « mailbox » : quatre valeurs libres, un indicateur de réussite, un indicateur d'échec et le mot NNOK. Le banc lit cette zone après l'arrêt du cœur et la renvoie en JSON. La sortie série est renvoyée aussi."],
+  ["Comment un firmware mesure-t-il son propre temps d'exécution sur Cloudhil ?", "Avec un timer matériel. Le code tourne en mode non privilégié : ici il active TIM2, un compteur 32 bits, et lit sa valeur avant et après le calcul. Avec les horloges laissées à leur valeur de démarrage, un tick vaut un cycle d'horloge du processeur."]
+] %}
+{% else %}
+{% set faq = [
+  ["Can I test STM32 firmware without owning the board?", "Yes. You compile on your machine, send the ELF file to Cloudhil in one HTTPS request, and it is programmed on a real NUCLEO-F429ZI wired to a bench. The result comes back as JSON, then the board is erased. Run " ~ job ~ " on this page was done that way."],
+  ["Is this a simulator?", "No. The debug probe identified a real Cortex-M4 r0p1 core, programmed and verified the flash, and time was counted by the chip's own TIM2 hardware timer."],
+  ["How long does a remote run take?", "86 seconds for this run, from sending the file to receiving the result. That includes programming, verification, 2 seconds of execution, reading the result and erasing the board. Since 17 November 2026 the bench erases only what was written: a 2-second run now comes back in about 10 to 35 seconds. The second run on this page, on 18 November 2026, came back in 28.6 seconds."],
+  ["How does the firmware report its result?", "It writes seven 32-bit words at a fixed RAM address, the mailbox: four free values, a pass flag, a fail flag and the word NNOK. The bench reads that area after halting the core and returns it as JSON. Serial output is returned too."],
+  ["How can firmware time itself on Cloudhil?", "With a hardware timer. The code runs unprivileged: here it enables TIM2, a 32-bit counter, and reads it before and after the computation. With the clock tree left at its reset values, one tick is one CPU clock cycle."]
+] %}
+{% endif %}
+{% block title %}{% if fr %}Cas réel : un CRC-32 et un filtre FIR testés sur un vrai STM32F429, sans carte — Cloudhil{% else %}Real case: a CRC-32 and a FIR filter tested on a real STM32F429, remotely — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if fr %}Un firmware de 412 octets compilé en local, envoyé par HTTPS, exécuté sur une vraie NUCLEO-F429ZI : résultat en 86 secondes, CRC-32 de 8 Ko en 507 926 cycles. Essai {{ job }}, commandes et source fournis.{% else %}A 412-byte firmware compiled locally, sent over HTTPS, run on a real NUCLEO-F429ZI: result in 86 seconds, CRC-32 of 8 KiB in 507,926 cycles. Run {{ job }}, commands and source included.{% endif %}{% endblock %}
+{% block ogtitle %}{% if fr %}Cas réel : un firmware testé sur un vrai STM32F429, sans carte{% else %}Real case: firmware tested on a real STM32F429, remotely{% endif %}{% endblock %}
+{% block ogdesc %}{% if fr %}Essai {{ job }} : 86 secondes de l'envoi au résultat, mesuré sur la puce.{% else %}Run {{ job }}: 86 seconds from upload to result, measured on the chip.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">{% if fr %}Cas réel · essai {{ job }}{% else %}Real case · run {{ job }}{% endif %}</p>
+    <h1>{% if fr %}Un CRC-32 et un filtre FIR testés sur un vrai STM32F429, sans carte sur le bureau{% else %}A CRC-32 and a FIR filter tested on a real STM32F429, with no board on the desk{% endif %}</h1>
+    <p class="lead">{% if fr %}Le 16 novembre 2026, un agent IA a compilé un firmware de 412 octets, l'a envoyé à Cloudhil par une requête HTTPS et a reçu 86 secondes plus tard le résultat mesuré sur une vraie NUCLEO-F429ZI. Les deux calculs sont justes, et le CRC-32 de 8 Ko a pris 507 926 cycles.{% else %}On 16 November 2026, an AI agent compiled a 412-byte firmware, sent it to Cloudhil in one HTTPS request, and 86 seconds later received the result measured on a real NUCLEO-F429ZI. Both computations are correct, and the CRC-32 of 8 KiB took 507,926 cycles.{% endif %}</p>
+  </div>
+</section>
+<section>
+  <div class="wrap prose">
+    <h2>{% if fr %}L'essai en chiffres{% else %}The run in numbers{% endif %}</h2>
+    <table class="kv">
+      <tbody>
+        <tr><th>{% if fr %}Carte{% else %}Board{% endif %}</th><td>NUCLEO-F429ZI, STM32F429ZI (Cortex-M4 r0p1)</td></tr>
+        <tr><th>{% if fr %}Essai{% else %}Run{% endif %}</th><td><code>{{ job }}</code>, {% if fr %}16 novembre 2026 à 12:04:15 UTC{% else %}16 November 2026, 12:04:15 UTC{% endif %}</td></tr>
+        <tr><th>Firmware</th><td>{% if fr %}412 octets de code, C sans bibliothèque, <code>arm-none-eabi-gcc</code> 13.2.1 en <code>-O2</code>{% else %}412 bytes of code, C with no library, <code>arm-none-eabi-gcc</code> 13.2.1 at <code>-O2</code>{% endif %}</td></tr>
+        <tr><th>{% if fr %}De l'envoi au résultat{% else %}Upload to result{% endif %}</th><td>{% if fr %}86 secondes, effacement de la carte compris. 28,6 secondes au second essai, le 18 novembre.{% else %}86 seconds, board erase included. 28.6 seconds for the second run, on 18 November.{% endif %}</td></tr>
+        <tr><th>{% if fr %}Verdict{% else %}Verdict{% endif %}</th><td>{% if fr %}Réussi : <code>nn_pass</code> 1, <code>nn_fail</code> 0, mot <code>NNOK</code> présent{% else %}Pass: <code>nn_pass</code> 1, <code>nn_fail</code> 0, <code>NNOK</code> word present{% endif %}</td></tr>
+        <tr><th>CRC-32, 8 192 {% if fr %}octets{% else %}bytes{% endif %}</th><td>{% if fr %}507 926 cycles, soit 62 cycles par octet et environ 31,7 ms à 16 MHz. Valeur <code>0x9de0db3e</code>, identique au calcul sur PC.{% else %}507,926 cycles, that is 62 cycles per byte and about 31.7 ms at 16 MHz. Value <code>0x9de0db3e</code>, identical to the PC computation.{% endif %}</td></tr>
+        <tr><th>{% if fr %}Filtre FIR, 64 coefficients{% else %}FIR filter, 64 taps{% endif %}</th><td>{% if fr %}4 033 échantillons de sortie en virgule fixe Q15. Somme de contrôle <code>0xcf11850c</code>, identique au calcul sur PC. Durée non mesurée dans cet essai. Second essai : 1 851 173 cycles, environ 115,7 ms à 16 MHz (voir plus bas).{% else %}4,033 output samples in Q15 fixed point. Checksum <code>0xcf11850c</code>, identical to the PC computation. Duration not measured in this run. Second run: 1,851,173 cycles, about 115.7 ms at 16 MHz (see below).{% endif %}</td></tr>
+        <tr><th>{% if fr %}Même source sur un STM32H735{% else %}Same source on an STM32H735{% endif %}</th><td>{% if fr %}Troisième essai, le 19 novembre, sur un Cortex-M7 : mêmes résultats de calcul, CRC-32 en 491 668 cycles, FIR en 6 581 985 cycles, soit 3,6 fois plus que sur le F429 (<a href="#h7">voir plus bas</a>). Le 22 novembre, avec les tableaux déplacés en DTCM, le FIR prend le même nombre de cycles (<a href="#dtcm">quatrième essai</a>).{% else %}Third run, on 19 November, on a Cortex-M7: same computed results, CRC-32 in 491,668 cycles, FIR in 6,581,985 cycles, 3.6 times more than on the F429 (<a href="#h7">see below</a>). On 22 November, with the arrays moved to DTCM, the FIR takes the same number of cycles (<a href="#dtcm">fourth run</a>).{% endif %}</td></tr>
+      </tbody>
+    </table>
+    <p>{% if fr %}L'essai a été lancé par l'équipe Cloudhil, avec l'API publique, une clé d'agent et un bon obtenus comme n'importe quel utilisateur.{% else %}The run was launched by the Cloudhil team, through the public API, with an agent key and a voucher obtained like any user.{% endif %}</p>
+
+    <h2>{% if fr %}Ce que fait le firmware{% else %}What the firmware does{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}Il active le timer matériel TIM2 (32 bits, sans prédiviseur) pour compter le temps.{% else %}It enables the TIM2 hardware timer (32 bits, no prescaler) to count time.{% endif %}</li>
+      <li>{% if fr %}Il filtre 4 096 échantillons avec un FIR de 64 coefficients en Q15.{% else %}It filters 4,096 samples with a 64-tap Q15 FIR.{% endif %}</li>
+      <li>{% if fr %}Il calcule un CRC-32 bit à bit (polynôme <code>0xEDB88320</code>) sur 8 192 octets.{% else %}It computes a bitwise CRC-32 (polynomial <code>0xEDB88320</code>) over 8,192 bytes.{% endif %}</li>
+      <li>{% if fr %}Il compare les deux résultats aux valeurs calculées sur PC à partir du même fichier, puis écrit le verdict dans la mailbox.{% else %}It compares both results with the values computed on a PC from the same file, then writes the verdict to the mailbox.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Le source exact qui a tourné :{% else %}The exact source that ran:{% endif %} <a href="{{ src }}">bench.c</a>. {% if fr %}Le script d'édition de liens est celui du démarrage rapide :{% else %}The linker script is the quick-start one:{% endif %} <a href="/hello/src/f4.ld">f4.ld</a>. {% if fr %}Empreinte SHA-256 de l'ELF envoyé :{% else %}SHA-256 of the ELF that was sent:{% endif %} <code>42daf689…c9daa533</code>.</p>
+
+    <h2>{% if fr %}Les commandes{% else %}The commands{% endif %}</h2>
+    <div class="code"><div class="bar"><i></i><span>{% if fr %}sur votre machine{% else %}on your machine{% endif %}</span><button type="button" data-copy data-label="{% if fr %}Copier{% else %}Copy{% endif %}" data-done="{% if fr %}Copié ✓{% else %}Copied ✓{% endif %}">{% if fr %}Copier{% else %}Copy{% endif %}</button></div>
+    <pre>curl -fsSL -o bench.c https://cloudhil.com{{ src }}
+curl -fsSL -o f4.ld https://cloudhil.com/hello/src/f4.ld
+cc -O2 -DHOST -o host bench.c &amp;&amp; EXP=$(./host)
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -fno-builtin \
+  -fno-tree-loop-distribute-patterns -O2 -mcpu=cortex-m4 $EXP \
+  -T f4.ld -DMAILBOX=0x2002FF00 -DRCC_TIM2EN_REG=0x40023840u \
+  -o f4.elf bench.c
+curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
+  -H 'Authorization: Bearer ch_…' \
+  -F board=nucleo-f4 -F firmware=@f4.elf -F voucher=pwpv_… -F uart_seconds=2</pre></div>
+    <p>{% if fr %}La clé <code>ch_…</code> et le bon <code>pwpv_…</code> s'obtiennent comme dans le <a href="/fr/quickstart">démarrage rapide</a>. Depuis décembre 2026, aucun bon n'est nécessaire pour flasher : le champ <code>voucher</code> ci-dessous est obsolète et ignoré.{% else %}The <code>ch_…</code> key and the <code>pwpv_…</code> voucher are obtained as in the <a href="/quickstart">quick start</a>. Since December 2026 no voucher is needed to flash: the <code>voucher</code> field below is deprecated and ignored.{% endif %}</p>
+
+    <h2>{% if fr %}La réponse du banc{% else %}What the bench returned{% endif %}</h2>
+    <div class="code"><div class="bar"><i></i><span>job {{ job }}</span></div>
+    <pre>{
+  "ok": true,
+  "job": "{{ job }}",
+  "board": "nucleo-f4",
+  "result": {
+    "mailbox": {
+      "base": "0x2002ff00",
+      "nn_magic": "0x4e4e4f4b",
+      "nn_pass": 1,
+      "nn_fail": 0,
+      "nn_out": ["0x00000003", "0xcf11850c", "0x0007c016", "0x9de0db3e"],
+      "ok": true
+    },
+    "uart": {"device": true, "bytes": 0, "text": ""},
+    "halted": true,
+    "guard": true,
+    "erased": true
+  }
+}</pre></div>
+    <ul>
+      <li><code>nn_out[1]</code> {% if fr %}est la somme de contrôle du FIR,{% else %}is the FIR checksum,{% endif %} <code>nn_out[3]</code> {% if fr %}le CRC-32.{% else %}the CRC-32.{% endif %}</li>
+      <li><code>nn_out[2]</code> = <code>0x0007c016</code> = 507 926 {% if fr %}ticks de TIM2 pour le CRC-32.{% else %}TIM2 ticks for the CRC-32.{% endif %}</li>
+      <li><code>erased</code> {% if fr %}confirme que la carte a été effacée après la lecture.{% else %}confirms the board was erased after the read.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Après un redémarrage, le STM32F429 tourne sur son oscillateur interne à 16 MHz et le timer reçoit la même horloge que le processeur : un tick vaut un cycle.{% else %}After reset, the STM32F429 runs from its 16 MHz internal oscillator and the timer gets the same clock as the CPU: one tick is one cycle.{% endif %}</p>
+
+    <h2>{% if fr %}Ce que l'essai a révélé{% else %}What the run exposed{% endif %}</h2>
+    <p>{% if fr %}<code>nn_out[0]</code> devait donner la durée du FIR. Il vaut 3 ticks, ce qui est impossible pour 258 000 multiplications. Le résultat du FIR est juste, c'est la mesure qui est fausse : en <code>-O2</code>, le compilateur a déplacé l'appel du filtre avant la première lecture du timer, parce que la fonction n'a aucun effet de bord.{% else %}<code>nn_out[0]</code> was meant to hold the FIR duration. It reads 3 ticks, which is impossible for 258,000 multiplications. The FIR result is right; the measurement is wrong: at <code>-O2</code> the compiler moved the filter call before the first timer read, because the function has no side effects.{% endif %}</p>
+    <p>{% if fr %}Le correctif tient en un attribut (<code>noipa</code>) sur les deux fonctions mesurées. La mesure du CRC-32 n'est pas touchée : son appel est bien resté entre deux lectures du timer.{% else %}The fix is one attribute (<code>noipa</code>) on the two measured functions. The CRC-32 measurement is not affected: its call stayed between two timer reads.{% endif %}</p>
+
+    <h2 id="second-run">{% if fr %}Second essai : la durée du FIR, mesurée{% else %}Second run: the FIR duration, measured{% endif %}</h2>
+    <p>{% if fr %}Le 18 novembre 2026 à 13:01:35 UTC, le même firmware a tourné de nouveau sur la même carte, avec l'attribut <code>noipa</code> pour seul changement. C'est l'essai <code>{{ job2 }}</code>. Le code fait toujours 412 octets.{% else %}On 18 November 2026 at 13:01:35 UTC, the same firmware ran again on the same board, with the <code>noipa</code> attribute as the only change. This is run <code>{{ job2 }}</code>. The code is still 412 bytes.{% endif %}</p>
+    <div class="code"><div class="bar"><i></i><span>job {{ job2 }}</span></div>
+    <pre>"summary": {
+  "verdict": "pass",
+  "run_s": 2.0,
+  "duration_s": 28.6,
+  "erased": true
+},
+"result": {
+  "mailbox": {
+    "nn_pass": 1,
+    "nn_fail": 0,
+    "nn_out": ["0x001c3f25", "0xcf11850c",
+               "0x0007c017", "0x9de0db3e"]
+  },
+  "erased": true,
+  "timings": {
+    "checks_and_voucher_s": 1.9,
+    "copy_s": 12.1,
+    "program_and_run_s": 5.3,
+    "erase_s": 9.2
+  }
+}</pre></div>
+    <ul>
+      <li><code>nn_out[0]</code> = <code>0x001c3f25</code> = 1 851 173 {% if fr %}cycles pour le FIR, soit environ 115,7 ms à 16 MHz. Cela fait 459 cycles par échantillon de sortie, ou 7,2 cycles par multiplication-accumulation.{% else %}cycles for the FIR, about 115.7 ms at 16 MHz. That is 459 cycles per output sample, or 7.2 cycles per multiply-accumulate.{% endif %}</li>
+      <li><code>nn_out[2]</code> = <code>0x0007c017</code> = 507 927 {% if fr %}cycles pour le CRC-32 : un cycle d'écart avec le premier essai.{% else %}cycles for the CRC-32: one cycle away from the first run.{% endif %}</li>
+      <li>{% if fr %}Les deux résultats, <code>0xcf11850c</code> et <code>0x9de0db3e</code>, sont les mêmes qu'au premier essai et que sur PC.{% else %}Both results, <code>0xcf11850c</code> and <code>0x9de0db3e</code>, match the first run and the PC computation.{% endif %}</li>
+      <li>{% if fr %}De l'envoi au résultat : 28,6 secondes, contre 86 au premier essai. Le détail est dans <code>timings</code>.{% else %}Upload to result: 28.6 seconds, against 86 for the first run. The breakdown is in <code>timings</code>.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Le source de ce second essai :{% else %}The source of this second run:{% endif %} <a href="{{ src2 }}">bench-noipa.c</a>. {% if fr %}Pour le refaire, reprenez les commandes plus haut avec ce fichier à la place de <code>bench.c</code>. Empreinte SHA-256 de l'ELF envoyé :{% else %}To repeat it, use the commands above with this file in place of <code>bench.c</code>. SHA-256 of the ELF that was sent:{% endif %} <code>e181c23f…12f94410</code>.</p>
+
+    <h2 id="h7">{% if fr %}Troisième essai : le même source sur un Cortex-M7{% else %}Third run: the same source on a Cortex-M7{% endif %}</h2>
+    <p>{% if fr %}Le 19 novembre 2026 à 03:39:24 UTC, le même fichier <a href="{{ src2 }}">bench-noipa.c</a> a tourné sur une autre carte du banc, une STM32H735G-DK (STM32H735, Cortex-M7). C'est l'essai <code>{{ job3 }}</code>. Seules les options de compilation changent : le cœur visé, l'adresse de la mailbox et le registre qui active TIM2. Le code fait 404 octets.{% else %}On 19 November 2026 at 03:39:24 UTC, the same file <a href="{{ src2 }}">bench-noipa.c</a> ran on another board of the bench, an STM32H735G-DK (STM32H735, Cortex-M7). This is run <code>{{ job3 }}</code>. Only the build options change: the target core, the mailbox address and the register that enables TIM2. The code is 404 bytes.{% endif %}</p>
+    <div class="code"><div class="bar"><i></i><span>{% if fr %}sur votre machine{% else %}on your machine{% endif %}</span><button type="button" data-copy data-label="{% if fr %}Copier{% else %}Copy{% endif %}" data-done="{% if fr %}Copié ✓{% else %}Copied ✓{% endif %}">{% if fr %}Copier{% else %}Copy{% endif %}</button></div>
+    <pre>curl -fsSL -o bench.c https://cloudhil.com{{ src2 }}
+curl -fsSL -o h7.ld https://cloudhil.com/hello/src/h7.ld
+cc -O2 -DHOST -o host bench.c &amp;&amp; EXP=$(./host)
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -fno-builtin \
+  -fno-tree-loop-distribute-patterns -O2 -mcpu=cortex-m7 $EXP \
+  -T h7.ld -DMAILBOX=0x2001FF00 -DRCC_TIM2EN_REG=0x580244E8u \
+  -o h7.elf bench.c
+curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
+  -H 'Authorization: Bearer ch_…' \
+  -F board=disco-h7 -F firmware=@h7.elf -F voucher=pwpv_… -F uart_seconds=2</pre></div>
+    <div class="code"><div class="bar"><i></i><span>job {{ job3 }}</span></div>
+    <pre>"summary": {
+  "verdict": "pass",
+  "run_s": 2.0,
+  "duration_s": 25.0,
+  "erased": true
+},
+"result": {
+  "mailbox": {
+    "nn_pass": 1,
+    "nn_fail": 0,
+    "nn_out": ["0x00646ee1", "0xcf11850c",
+               "0x00078094", "0x9de0db3e"]
+  },
+  "erased": true,
+  "timings": {
+    "checks_and_voucher_s": 2.3,
+    "copy_s": 11.3,
+    "program_and_run_s": 4.3,
+    "erase_s": 7.1
+  }
+}</pre></div>
+    <p>{% if fr %}Après un redémarrage, le STM32H735 tourne sur son oscillateur interne à 64 MHz, et le timer reçoit là aussi la même horloge que le processeur. Les deux résultats de calcul sont identiques à ceux du F429 et du PC.{% else %}After reset, the STM32H735 runs from its 64 MHz internal oscillator, and here too the timer gets the same clock as the CPU. Both computed results are identical to those of the F429 and of the PC.{% endif %}</p>
+    <table class="kv">
+      <tbody>
+        <tr><th>CRC-32, STM32F429</th><td>{% if fr %}507 927 cycles, 62 par octet, environ 31,7 ms à 16 MHz{% else %}507,927 cycles, 62 per byte, about 31.7 ms at 16 MHz{% endif %}</td></tr>
+        <tr><th>CRC-32, STM32H735</th><td>{% if fr %}491 668 cycles, 60 par octet, environ 7,7 ms à 64 MHz{% else %}491,668 cycles, 60 per byte, about 7.7 ms at 64 MHz{% endif %}</td></tr>
+        <tr><th>FIR, STM32F429</th><td>{% if fr %}1 851 173 cycles, 7,2 par multiplication-accumulation, environ 115,7 ms à 16 MHz{% else %}1,851,173 cycles, 7.2 per multiply-accumulate, about 115.7 ms at 16 MHz{% endif %}</td></tr>
+        <tr><th>FIR, STM32H735</th><td>{% if fr %}6 581 985 cycles, 25,5 par multiplication-accumulation, environ 102,8 ms à 64 MHz{% else %}6,581,985 cycles, 25.5 per multiply-accumulate, about 102.8 ms at 64 MHz{% endif %}</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>{% if fr %}Le CRC-32 coûte presque le même nombre de cycles sur les deux cœurs. Avec une horloge quatre fois plus rapide, il est 4,1 fois plus rapide sur le H735.{% else %}The CRC-32 costs almost the same number of cycles on both cores. With a clock four times faster, it runs 4.1 times faster on the H735.{% endif %}</li>
+      <li>{% if fr %}Le FIR coûte 3,6 fois plus de cycles sur le Cortex-M7. Malgré l'horloge quatre fois plus rapide, il ne gagne que 11 % en durée.{% else %}The FIR costs 3.6 times more cycles on the Cortex-M7. Despite the clock being four times faster, it only gains 11% in duration.{% endif %}</li>
+      <li>{% if fr %}Le 19 novembre, deux explications restaient possibles : les caches du Cortex-M7, éteints au démarrage, avec des tableaux en AXI SRAM (<code>0x24000000</code>), ou la protection mémoire du banc, qui ne déclare pas cette zone comme de la mémoire ordinaire. Toutes deux portent sur la lecture des données. Le <a href="#dtcm">quatrième essai</a> les écarte : avec les tableaux ailleurs, le FIR ne va pas plus vite.{% else %}On 19 November two explanations were still possible: the Cortex-M7 caches, off after reset, with the arrays in AXI SRAM (<code>0x24000000</code>), or the bench's memory protection, which does not declare that region as normal memory. Both are about reading data. The <a href="#dtcm">fourth run</a> rules them out: with the arrays elsewhere, the FIR is no faster.{% endif %}</li>
+      <li>{% if fr %}Un nombre de cycles mesuré sur un cœur ne se transpose donc pas à un autre, même avec le même source, et il dépend de la façon dont la mémoire est configurée.{% else %}So a cycle count measured on one core does not carry over to another, even with the same source, and it depends on how memory is configured.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Empreinte SHA-256 de l'ELF envoyé : <code>d0b3df44…43731faf</code>. Un premier envoi, six minutes plus tôt, avait été refusé avec <code>HOST_UNREACHABLE</code> : le banc ne répondait pas à cet instant, rien n'a été programmé et le bon n'a pas été dépensé. Le même bon a servi pour cet essai.{% else %}SHA-256 of the ELF that was sent: <code>d0b3df44…43731faf</code>. A first upload, six minutes earlier, had been refused with <code>HOST_UNREACHABLE</code>: the bench did not answer at that moment, nothing was programmed and the voucher was not spent. The same voucher paid for this run.{% endif %}</p>
+
+    <h2 id="dtcm">{% if fr %}Quatrième essai : les tableaux déplacés en DTCM{% else %}Fourth run: the arrays moved to DTCM{% endif %}</h2>
+    <p>{% if fr %}Le 22 novembre 2026 à 02:04:07 UTC, essai <code>{{ job4 }}</code> sur la même STM32H735G-DK : même source, mêmes options de compilation, mêmes instructions dans <code>fir</code>. Seul le fichier d'édition de liens change, <a href="{{ ld4 }}">h7-dtcm.ld</a> : la mémoire vive commence en <code>0x20000800</code>, dans la DTCM, une mémoire reliée directement au cœur, au lieu de l'AXI SRAM en <code>0x24000000</code>. Les trois tableaux sont donc en DTCM. Le code, lui, reste en flash. Pour refaire l'essai, remplacez <code>h7.ld</code> par ce fichier dans les commandes ci-dessus.{% else %}On 22 November 2026 at 02:04:07 UTC, run <code>{{ job4 }}</code> on the same STM32H735G-DK: same source, same build options, same instructions in <code>fir</code>. Only the linker script changes, <a href="{{ ld4 }}">h7-dtcm.ld</a>: RAM starts at <code>0x20000800</code>, in DTCM, a memory wired straight to the core, instead of AXI SRAM at <code>0x24000000</code>. All three arrays are therefore in DTCM. The code stays in flash. To repeat the run, use this file instead of <code>h7.ld</code> in the commands above.{% endif %}</p>
+    <table class="kv">
+      <tbody>
+        <tr><th>{% if fr %}FIR, tableaux en AXI SRAM{% else %}FIR, arrays in AXI SRAM{% endif %}</th><td>{% if fr %}6 581 985 cycles (essai {{ job3 }}){% else %}6,581,985 cycles (run {{ job3 }}){% endif %}</td></tr>
+        <tr><th>{% if fr %}FIR, tableaux en DTCM{% else %}FIR, arrays in DTCM{% endif %}</th><td>{% if fr %}6 577 927 cycles, 0,06 % de moins (essai {{ job4 }}){% else %}6,577,927 cycles, 0.06% fewer (run {{ job4 }}){% endif %}</td></tr>
+        <tr><th>{% if fr %}CRC-32, AXI SRAM puis DTCM{% else %}CRC-32, AXI SRAM then DTCM{% endif %}</th><td>{% if fr %}491 668 puis 491 646 cycles{% else %}491,668 then 491,646 cycles{% endif %}</td></tr>
+        <tr><th>{% if fr %}Résultats de calcul{% else %}Computed results{% endif %}</th><td><code>0xcf11850c</code>, <code>0x9de0db3e</code>{% if fr %} : identiques{% else %}: identical{% endif %}</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>{% if fr %}Le FIR ne va pas plus vite avec ses données en DTCM. La lenteur ne vient donc ni des caches de données éteints, ni de la façon dont la protection mémoire du banc déclare l'AXI SRAM : ces deux pistes ne concernent que l'accès aux données.{% else %}The FIR is no faster with its data in DTCM. So the slowness comes neither from the data cache being off nor from how the bench's memory protection declares AXI SRAM: both only concern data access.{% endif %}</li>
+      <li>{% if fr %}Ce qui n'a pas changé entre les deux essais : le code est lu en mémoire flash, cache d'instructions éteint. C'est la piste qui reste. Elle n'est pas encore mesurée.{% else %}What did not change between the two runs: the code is fetched from flash, with the instruction cache off. That is the remaining lead. It is not measured yet.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Empreinte SHA-256 de l'ELF envoyé : <code>6d3e7463…4348d198</code>. Le banc avait été vérifié en ligne, 4 cartes sur 4, pendant les deux minutes précédentes. L'essai est revenu en 19,5 secondes.{% else %}SHA-256 of the ELF that was sent: <code>6d3e7463…4348d198</code>. The bench had been checked online, 4 boards out of 4, for the two minutes before. The run came back in 19.5 seconds.{% endif %}</p>
+
+    <h2>{% if fr %}Limites de ces essais{% else %}Limits of these runs{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}Quatre essais : deux sur la NUCLEO-F429ZI, deux sur la STM32H735G-DK. Chaque mesure n'a été prise qu'une ou deux fois.{% else %}Four runs: two on the NUCLEO-F429ZI, two on the STM32H735G-DK. Each measurement was taken only once or twice.{% endif %}</li>
+      <li>{% if fr %}Horloges à leur valeur de démarrage, sans PLL : 16 MHz sur le F429, 64 MHz sur le H735. À pleine vitesse, les durées en millisecondes seraient différentes.{% else %}Clock trees at reset values, no PLL: 16 MHz on the F429, 64 MHz on the H735. At full speed the durations in milliseconds would differ.{% endif %}</li>
+      <li>{% if fr %}Sur ces deux cartes, le code tourne en mode non privilégié, derrière la protection mémoire du banc. Une durée mesurée ici peut donc différer de celle d'une carte nue.{% else %}On both boards the code runs unprivileged, behind the bench's memory protection. A duration measured here can therefore differ from the one on a bare board.{% endif %}</li>
+      <li>{% if fr %}L'oscillateur interne est précis à environ 1 % : les millisecondes sont une estimation, le nombre de cycles est exact.{% else %}The internal oscillator is accurate to about 1%: milliseconds are an estimate, the cycle count is exact.{% endif %}</li>
+      <li>{% if fr %}Un essai Cloudhil dure 20 secondes au plus. C'est fait pour un test court ou une mesure, pas pour une longue initialisation.{% else %}A Cloudhil run lasts 20 seconds at most. It suits a short test or a measurement, not a long bring-up.{% endif %}</li>
+    </ul>
+    {% if guide_no_board %}<p>{% if fr %}Simulateur ou vraie carte ? Voir le guide <a href="/fr{{ guide_no_board }}">Tester un firmware STM32 sans carte</a>.{% else %}Simulator or real board? See the guide <a href="{{ guide_no_board }}">Testing STM32 firmware without a board</a>.{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <div class="wrap">
+    <h2>{% if fr %}Questions fréquentes{% else %}Frequently asked questions{% endif %}</h2>
+    {% for q in faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+{% set faq_ld = [] %}
+{% for q in faq %}{% set _ = faq_ld.append({"@type":"Question","name":q[0],"acceptedAnswer":{"@type":"Answer","text":q[1]}}) %}{% endfor %}
+<script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[
+ {"@type":"TechArticle","@id":canon ~ "#article","headline":("Un CRC-32 et un filtre FIR testés sur un vrai STM32F429, sans carte sur le bureau" if fr else "A CRC-32 and a FIR filter tested on a real STM32F429, with no board on the desk"),"inLanguage":lang,"datePublished":"2026-11-16","dateModified":"2026-11-22","url":canon,"author":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"publisher":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"about":["STM32F429","NUCLEO-F429ZI","STM32H735","Cortex-M7","hardware-in-the-loop","CRC-32","FIR filter"],"proficiencyLevel":"Expert"},
+ {"@type":"FAQPage","@id":canon ~ "#faq","inLanguage":lang,"mainEntity":faq_ld}
+]} | tojson }}</script>
+
+<section>
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <h2>{% if fr %}Refaire cet essai{% else %}Run it yourself{% endif %}</h2>
+        <p>{% if fr %}Une clé d'agent, puis les commandes ci-dessus (plus de bon depuis décembre 2026).{% else %}An agent key, then the commands above (no voucher since December 2026).{% endif %}</p>
+      </div>
+      <a class="btn btn-primary" href="{% if fr %}/fr{% endif %}/quickstart">{% if fr %}Démarrage rapide{% else %}Quick start{% endif %}</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

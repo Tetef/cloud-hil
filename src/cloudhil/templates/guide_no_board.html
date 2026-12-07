@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% set fr = lang == 'fr' %}
+{% set p = '/fr' if fr else '' %}
+{% set case = '/cases/stm32f429-crc32-fir' %}
+{% if fr %}
+{% set h1 = "Tester un firmware STM32 sans carte : simulateur ou vraie carte à distance" %}
+{% set faq = [
+  ["Comment tester un firmware STM32 sans avoir la carte ?", "Il y a deux voies. Un simulateur (Renode, QEMU, Wokwi, LabWired) exécute le firmware sur un modèle logiciel du microcontrôleur, sur votre machine. Un banc distant comme Cloudhil programme le firmware sur une vraie carte et renvoie le résultat. Le simulateur convient à la logique et aux essais répétés ; la vraie carte confirme les horloges, les périphériques et les performances."],
+  ["Peut-on tester un firmware sur une vraie STM32 à distance ?", "Oui. Avec Cloudhil, vous compilez sur votre machine et vous envoyez le fichier ELF par une requête HTTPS. Il est chargé sur une vraie NUCLEO-F429ZI, STM32H735G-DK ou NUCLEO-N657X0-Q, exécuté 20 secondes au plus, puis le résultat revient en JSON et la carte est effacée. L'essai 55a44d094f0af392, le 16 novembre 2026, a pris 86 secondes de l'envoi au résultat. Depuis le 17 novembre 2026, le banc n'efface plus que ce qui a été écrit : un essai de 2 secondes revient en 10 à 35 secondes environ."],
+  ["Renode ou Cloudhil : lequel choisir ?", "Les deux ne font pas la même chose. Renode est un simulateur libre : gratuit, sans limite de durée, avec débogage pas à pas, idéal en intégration continue. Cloudhil exécute le firmware sur le silicium réel pour un essai court, sans débogueur. Utilisez Renode à chaque modification, et Cloudhil avant d'affirmer qu'un firmware a été testé sur du matériel."],
+  ["Wokwi et QEMU prennent-ils en charge les STM32 ?", "En partie. Au 16 novembre 2026, la documentation de Wokwi liste trois STM32 : STM32C031 (Nucleo C031C6), STM32L031 (Nucleo L031K6) et STM32F103C8 (Blue Pill). Celle de QEMU liste cinq cartes STM32 et indique que le GPIO, l'I2C, le DMA, le CRC matériel, la RTC et les chiens de garde ne sont pas modélisés."],
+  ["Un agent IA peut-il tester lui-même le firmware qu'il écrit ?", "Oui. Un agent peut lancer un simulateur en ligne de commande, ou envoyer le fichier compilé à Cloudhil par HTTPS ou par MCP (https://cloudhil.com/mcp) et lire le verdict renvoyé par la carte. Dans les deux cas, il doit dire lequel des deux a servi : « simulé » n'est pas « testé sur matériel »."]
+] %}
+{% else %}
+{% set h1 = "Testing STM32 firmware without a board: simulator or real hardware, remotely" %}
+{% set faq = [
+  ["How can I test STM32 firmware without owning the board?", "There are two routes. A simulator (Renode, QEMU, Wokwi, LabWired) runs the firmware on a software model of the microcontroller, on your machine. A remote bench such as Cloudhil flashes the firmware on a real board and returns the result. A simulator suits logic and repeated runs; a real board confirms clocks, peripherals and performance."],
+  ["Can I test firmware on real STM32 hardware remotely?", "Yes. With Cloudhil you compile on your machine and send the ELF file in one HTTPS request. It is loaded on a real NUCLEO-F429ZI, STM32H735G-DK or NUCLEO-N657X0-Q, runs for at most 20 seconds, then the result comes back as JSON and the board is erased. Run 55a44d094f0af392, on 16 November 2026, took 86 seconds from upload to result. Since 17 November 2026 the bench erases only what was written: a 2-second run now comes back in about 10 to 35 seconds."],
+  ["Renode or Cloudhil: which one should I use?", "They do different jobs. Renode is an open-source simulator: free, no time limit, step debugging, well suited to continuous integration. Cloudhil runs the firmware on real silicon for a short run, with no debugger. Use Renode on every change, and Cloudhil before stating that firmware was tested on hardware."],
+  ["Do Wokwi and QEMU support STM32?", "Partly. As of 16 November 2026, the Wokwi documentation lists three STM32 parts: STM32C031 (Nucleo C031C6), STM32L031 (Nucleo L031K6) and STM32F103C8 (Blue Pill). The QEMU documentation lists five STM32 boards and states that GPIO, I2C, DMA, the hardware CRC unit, the RTC and the watchdogs are not modelled."],
+  ["Can an AI agent test the firmware it writes?", "Yes. An agent can run a simulator from the command line, or send the compiled file to Cloudhil over HTTPS or MCP (https://cloudhil.com/mcp) and read the verdict returned by the board. In both cases it should say which one was used: simulated is not tested on hardware."]
+] %}
+{% endif %}
+{% block title %}{% if fr %}Tester un firmware STM32 sans carte : Renode, QEMU, Wokwi, LabWired ou vraie carte à distance — Cloudhil{% else %}Test STM32 firmware without a board: Renode, QEMU, Wokwi, LabWired or real hardware remotely — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if fr %}Deux voies pour tester un firmware STM32 sans carte sur le bureau : le simuler (Renode, QEMU, Wokwi, LabWired) ou l'envoyer sur une vraie carte à distance. Ce que chaque option couvre, vérifié le 16 novembre 2026.{% else %}Two ways to test STM32 firmware with no board on the desk: simulate it (Renode, QEMU, Wokwi, LabWired) or send it to a real board remotely. What each option covers, checked on 16 November 2026.{% endif %}{% endblock %}
+{% block ogtitle %}{% if fr %}Tester un firmware STM32 sans carte : simulateur ou vraie carte à distance{% else %}Test STM32 firmware without a board: simulator or real hardware remotely{% endif %}{% endblock %}
+{% block ogdesc %}{% if fr %}Renode, QEMU, Wokwi, LabWired et Cloudhil : ce que chacun couvre et quand le choisir.{% else %}Renode, QEMU, Wokwi, LabWired and Cloudhil: what each covers and when to pick it.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">{% if fr %}Guide · vérifié le 16 novembre 2026{% else %}Guide · checked on 16 November 2026{% endif %}</p>
+    <h1>{{ h1 }}</h1>
+    <p class="lead">{% if fr %}Sans carte sur le bureau, vous avez deux voies : simuler le microcontrôleur sur votre machine, ou envoyer le firmware sur une vraie carte branchée ailleurs. Les deux se complètent. Cette page dit ce que chaque outil couvre, y compris quand il vaut mieux ne pas utiliser Cloudhil.{% else %}With no board on the desk you have two routes: simulate the microcontroller on your machine, or send the firmware to a real board wired somewhere else. They complement each other. This page says what each tool covers, including when Cloudhil is the wrong choice.{% endif %}</p>
+  </div>
+</section>
+<section>
+  <div class="wrap prose">
+    <h2>{% if fr %}La réponse courte{% else %}The short answer{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}<strong>Logique, tests unitaires, intégration continue :</strong> un simulateur. Il est gratuit, rapide, sans limite de durée, et vous pouvez déboguer pas à pas.{% else %}<strong>Logic, unit tests, continuous integration:</strong> a simulator. It is free, fast, has no time limit, and you can step through the code.{% endif %}</li>
+      <li>{% if fr %}<strong>Horloges, timers, durées d'exécution, périphérique réel :</strong> une vraie carte. Un simulateur exécute un modèle ; ce qu'il n'a pas modélisé, il ne le montre pas.{% else %}<strong>Clocks, timers, execution time, a real peripheral:</strong> a real board. A simulator runs a model; what it did not model, it cannot show.{% endif %}</li>
+      <li>{% if fr %}<strong>Mise au point longue, analyseur logique, signaux à injecter :</strong> achetez la carte. Aucun service à distance ne remplace une sonde sur le bureau.{% else %}<strong>Long bring-up, logic analyser, signals to inject:</strong> buy the board. No remote service replaces a probe on the desk.{% endif %}</li>
+    </ul>
+
+    <h2>{% if fr %}Les options, une par une{% else %}The options, one by one{% endif %}</h2>
+    {% set L = ["Ce qui exécute le code","STM32 couverts","À choisir pour"] if fr else ["What runs your code","STM32 coverage","Pick it for"] %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}Outil{% else %}Tool{% endif %}</th><th>{% if fr %}Ce qui exécute le code{% else %}What runs your code{% endif %}</th><th>{% if fr %}STM32 couverts{% else %}STM32 coverage{% endif %}</th><th>{% if fr %}À choisir pour{% else %}Pick it for{% endif %}</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Renode</strong></td><td data-l="{{ L[0] }}">{% if fr %}Modèle logiciel, sur votre machine. Libre (Antmicro).{% else %}Software model, on your machine. Open source (Antmicro).{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Cartes listées : STM32F4 Discovery, STM32F7 Discovery, Blue Pill F103, Nucleo-64. Modèles de puces F429 et H743/H747/H753 présents.{% else %}Boards listed: STM32F4 Discovery, STM32F7 Discovery, F103 Blue Pill, Nucleo-64. Chip models for F429 and H743/H747/H753 are present.{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Intégration continue, systèmes à plusieurs cartes, débogage avec GDB.{% else %}Continuous integration, multi-node systems, debugging with GDB.{% endif %}</td></tr>
+        <tr><td><strong>QEMU</strong></td><td data-l="{{ L[0] }}">{% if fr %}Modèle logiciel, sur votre machine. Libre.{% else %}Software model, on your machine. Open source.{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Cinq cartes : STM32VLDISCOVERY, Netduino 2, Netduino Plus 2, Olimex STM32-H405, B-L475E-IOT01A. GPIO, I2C, DMA, CRC, RTC et chiens de garde non modélisés.{% else %}Five boards: STM32VLDISCOVERY, Netduino 2, Netduino Plus 2, Olimex STM32-H405, B-L475E-IOT01A. GPIO, I2C, DMA, CRC, RTC and watchdogs are not modelled.{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Code qui dépend surtout du processeur : algorithmes, RTOS, série.{% else %}Code that mostly depends on the CPU: algorithms, RTOS, serial.{% endif %}</td></tr>
+        <tr><td><strong>Wokwi</strong></td><td data-l="{{ L[0] }}">{% if fr %}Modèle logiciel, dans le navigateur ou VS Code.{% else %}Software model, in the browser or VS Code.{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Trois puces : STM32C031 (Nucleo C031C6), STM32L031 (Nucleo L031K6), STM32F103C8 (Blue Pill).{% else %}Three parts: STM32C031 (Nucleo C031C6), STM32L031 (Nucleo L031K6), STM32F103C8 (Blue Pill).{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Apprendre, montrer un montage avec des composants virtuels.{% else %}Learning, showing a circuit built from virtual parts.{% endif %}</td></tr>
+        <tr><td><strong>LabWired</strong></td><td data-l="{{ L[0] }}">{% if fr %}Modèle logiciel, en ligne de commande. Cœur sous licence MIT.{% else %}Software model, from the command line. MIT-licensed core.{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Cortex-M0+, M3, M4, M7 et M33 ; STM32L476 cité en exemple. Publie la liste des écarts connus entre son modèle et le matériel.{% else %}Cortex-M0+, M3, M4, M7 and M33; STM32L476 named as an example. Publishes the known gaps between its model and hardware.{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Essais répétables lancés par un agent ou en intégration continue.{% else %}Repeatable checks launched by an agent or in continuous integration.{% endif %}</td></tr>
+        <tr><td><strong>Cloudhil</strong></td><td data-l="{{ L[0] }}">{% if fr %}Le vrai microcontrôleur, sur un banc distant.{% else %}The real microcontroller, on a remote bench.{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Trois cartes : NUCLEO-F429ZI (Cortex-M4), STM32H735G-DK (Cortex-M7), NUCLEO-N657X0-Q (Cortex-M55). Plus une LPC55S69 de NXP.{% else %}Three boards: NUCLEO-F429ZI (Cortex-M4), STM32H735G-DK (Cortex-M7), NUCLEO-N657X0-Q (Cortex-M55). Plus an NXP LPC55S69.{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Confirmer un résultat ou une durée sur le silicium, en un essai de 20 secondes au plus.{% else %}Confirming a result or a duration on silicon, in one run of 20 seconds at most.{% endif %}</td></tr>
+        <tr><td><strong>{% if fr %}Acheter la carte{% else %}Buying the board{% endif %}</strong></td><td data-l="{{ L[0] }}">{% if fr %}Le vrai microcontrôleur, chez vous.{% else %}The real microcontroller, at your place.{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}Toutes, selon le stock.{% else %}All of them, subject to stock.{% endif %}</td><td data-l="{{ L[2] }}">{% if fr %}Mise au point longue, mesures électriques, capteurs à brancher.{% else %}Long bring-up, electrical measurements, sensors to wire.{% endif %}</td></tr>
+      </tbody>
+    </table>
+    <p>{% if fr %}Sources, lues le 16 novembre 2026 :{% else %}Sources, read on 16 November 2026:{% endif %} <a href="https://renode.readthedocs.io/en/latest/introduction/supported-boards.html" rel="noopener">{% if fr %}cartes prises en charge par Renode{% else %}Renode supported boards{% endif %}</a>, <a href="https://www.qemu.org/docs/master/system/arm/stm32.html" rel="noopener">{% if fr %}cartes STM32 de QEMU{% else %}QEMU STM32 boards{% endif %}</a>, <a href="https://docs.wokwi.com/getting-started/supported-hardware" rel="noopener">{% if fr %}matériel pris en charge par Wokwi{% else %}Wokwi supported hardware{% endif %}</a>, <a href="https://www.cnx-software.com/2026/11/10/labwired-allows-engineers-to-test-compiled-firmware-on-simulated-mcu-boards-cpu-and-peripherals" rel="noopener">{% if fr %}présentation de LabWired par CNX Software{% else %}CNX Software's write-up of LabWired{% endif %}</a>. {% if fr %}Ces listes évoluent : vérifiez votre puce avant de choisir.{% else %}These lists change: check your part before choosing.{% endif %}</p>
+
+    <h2>{% if fr %}Ce qu'une vraie carte apporte{% else %}What a real board adds{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}<strong>Le programmateur réel.</strong> Le fichier est écrit en mémoire flash par la sonde, puis relu et vérifié.{% else %}<strong>The real programmer.</strong> The file is written to flash by the probe, then read back and verified.{% endif %}</li>
+      <li>{% if fr %}<strong>Les vraies horloges.</strong> L'oscillateur, les diviseurs et les timers sont ceux de la puce, pas une hypothèse du modèle.{% else %}<strong>The real clocks.</strong> The oscillator, dividers and timers are the chip's own, not a model's assumption.{% endif %}</li>
+      <li>{% if fr %}<strong>Des durées mesurées.</strong> Un nombre de cycles compté par un timer matériel tient compte de la mémoire flash, du cache et du pipeline réels.{% else %}<strong>Measured durations.</strong> A cycle count taken by a hardware timer includes the real flash, cache and pipeline.{% endif %}</li>
+    </ul>
+    <p>{% if fr %}Exemple : dans l'<a href="{{ p }}{{ case }}">essai 55a44d094f0af392</a>, un CRC-32 de 8 Ko a pris 507 926 cycles sur un STM32F429, comptés par le timer TIM2 de la puce. Le même essai a aussi montré une erreur de mesure due au compilateur. Un simulateur l'aurait montrée aussi : une vraie carte ne remplace pas la relecture du code.{% else %}Example: in <a href="{{ p }}{{ case }}">run 55a44d094f0af392</a>, a CRC-32 over 8 KiB took 507,926 cycles on an STM32F429, counted by the chip's TIM2 timer. The same run also exposed a measurement error caused by the compiler. A simulator would have exposed it too: a real board does not replace reading the code.{% endif %}</p>
+
+    <h2>{% if fr %}Ce que Cloudhil ne fait pas{% else %}What Cloudhil does not do{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}Pas de débogage : ni GDB, ni point d'arrêt, ni accès à la sonde.{% else %}No debugging: no GDB, no breakpoints, no access to the probe.{% endif %}</li>
+      <li>{% if fr %}Pas d'essai long : 20 secondes au plus, puis arrêt et effacement.{% else %}No long runs: 20 seconds at most, then halt and erase.{% endif %}</li>
+      <li>{% if fr %}Pas de signal à injecter : vous ne pouvez rien brancher sur les broches ni leur envoyer de stimulus.{% else %}No signal injection: you cannot wire anything to the pins or drive them with a stimulus.{% endif %}</li>
+      <li>{% if fr %}Pas de volume : une carte de chaque modèle, un essai à la fois.{% else %}No volume: one board of each model, one run at a time.{% endif %}</li>
+      <li>{% if fr %}Sur F429 et H735, le code tourne en mode non privilégié derrière une protection mémoire : certaines écritures de registres système sont ignorées.{% else %}On F429 and H735 the code runs unprivileged behind memory protection: some system register writes are ignored.{% endif %}</li>
+    </ul>
+
+    <h2>{% if fr %}Utiliser les deux{% else %}Using both{% endif %}</h2>
+    <ol>
+      <li>{% if fr %}À chaque modification : compilez et lancez les tests dans un simulateur.{% else %}On every change: build and run the tests in a simulator.{% endif %}</li>
+      <li>{% if fr %}Quand le résultat dépend du matériel (durée, timer, horloge, FPU) : envoyez le même fichier ELF sur la vraie carte.{% else %}When the result depends on hardware (duration, timer, clock, FPU): send the same ELF file to the real board.{% endif %}</li>
+      <li>{% if fr %}Dans le compte rendu : écrivez « simulé » ou « testé sur matériel, essai n° … ». Ne mélangez pas les deux.{% else %}In the report: write “simulated” or “tested on hardware, run id …”. Do not mix the two.{% endif %}</li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <div class="wrap">
+    <h2>{% if fr %}Questions fréquentes{% else %}Frequently asked questions{% endif %}</h2>
+    {% for q in faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+{% set faq_ld = [] %}
+{% for q in faq %}{% set _ = faq_ld.append({"@type":"Question","name":q[0],"acceptedAnswer":{"@type":"Answer","text":q[1]}}) %}{% endfor %}
+<script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[
+ {"@type":"TechArticle","@id":canon ~ "#article","headline":h1,"inLanguage":lang,"datePublished":"2026-11-16","dateModified":"2026-11-16","url":canon,"author":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"publisher":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"about":["STM32","firmware testing","hardware-in-the-loop","Renode","QEMU","Wokwi","LabWired"]},
+ {"@type":"FAQPage","@id":canon ~ "#faq","inLanguage":lang,"mainEntity":faq_ld}
+]} | tojson }}</script>
+
+<section>
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <h2>{% if fr %}Essayer sur une vraie carte{% else %}Try it on a real board{% endif %}</h2>
+        <p>{% if fr %}Une clé d'agent et un fichier ELF : le premier essai prend cinq minutes.{% else %}An agent key and an ELF file: the first run takes five minutes.{% endif %}</p>
+      </div>
+      <a class="btn btn-primary" href="{{ p }}/quickstart">{% if fr %}Démarrage rapide{% else %}Quick start{% endif %}</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

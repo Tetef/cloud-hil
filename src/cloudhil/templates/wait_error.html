@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Erreur — Cloudhil{% else %}Error — Cloudhil{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <h1>{% if lang == 'fr' %}Envoi impossible{% else %}Could not submit{% endif %}</h1>
+  <p class="lead">{{ message }}</p>
+  <p><a class="btn btn-ghost" href="{% if lang == 'fr' %}/fr/{% else %}/{% endif %}#wait">{% if lang == 'fr' %}Réessayer{% else %}Try again{% endif %}</a></p>
+</div></section>
+{% endblock %}

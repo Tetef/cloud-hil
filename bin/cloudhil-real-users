@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Real outside users of the week: distinct identities with one successful flash.
+
+Read-only. Week = Monday 00:00 to Sunday 23:59, Europe/Paris.
+
+  bin/cloudhil-real-users                  current week
+  bin/cloudhil-real-users --week 2026-W47  a given ISO week
+  bin/cloudhil-real-users --json           machine-readable
+  bin/cloudhil-real-users --fingerprint    fingerprint of a value typed on stdin
+
+Source: the database opened read-only when this user may read it, otherwise
+the running service on the loopback interface (same rows, GET only).
+Exclusions: config/usage-exclusions.toml (+ config/usage-exclusions.local.toml).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import sqlite3
+import sys
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from cloudhil import usage  # noqa: E402
+
+DEFAULT_DB = Path(os.environ.get("CLOUDHIL_DATA", "/var/lib/cloudhil")) / "cloudhil.db"
+DEFAULT_URL = "http://127.0.0.1:8090/internal/flash-ledger"
+
+
+def _utc(ts: int | None) -> str:
+    if not ts:
+        return "never"
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _paris(ts: int) -> str:
+    return dt.datetime.fromtimestamp(ts, usage.PARIS).strftime("%a %Y-%m-%d %H:%M")
+
+
+def _from_db(path: Path, start: int, end: int) -> tuple[list[dict], dict, str]:
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return usage.flash_rows(conn, start, end), usage.recorded(conn), f"database {path} (read-only)"
+    finally:
+        conn.close()
+
+
+def _from_service(url: str, start: int, end: int) -> tuple[list[dict], dict, str]:
+    req = urllib.request.Request(f"{url}?start={start}&end={end}", method="GET")
+    # Loopback only, no proxy: the service refuses this route from anywhere else.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["rows"], data["recorded"], f"running service {url} (GET, read-only)"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--week", help="ISO week, e.g. 2026-W47 (default: current week, Europe/Paris)")
+    ap.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"database (default {DEFAULT_DB})")
+    ap.add_argument("--url", default=DEFAULT_URL, help="loopback route used when the database is not readable")
+    ap.add_argument("--exclusions", type=Path, action="append", help="exclusion file(s) instead of the defaults")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--fingerprint", action="store_true", help="read one value on stdin, print its fingerprint")
+    args = ap.parse_args()
+
+    if args.fingerprint:
+        print(usage.fingerprint(sys.stdin.readline().strip()))
+        return 0
+
+    try:
+        label, start, end = usage.week_bounds(args.week)
+    except ValueError:
+        print(f"bad week {args.week!r}: expected like 2026-W47", file=sys.stderr)
+        return 2
+    excl = usage.load_exclusions(args.exclusions)
+    try:
+        if os.access(args.db, os.R_OK):
+            rows, recorded, source = _from_db(args.db, start, end)
+        else:
+            rows, recorded, source = _from_service(args.url, start, end)
+    except Exception as exc:  # noqa: BLE001 - one clear line, whatever failed
+        print(f"cannot read flashes: {exc}", file=sys.stderr)
+        return 1
+    rep = usage.report(rows, excl)
+    now = int(dt.datetime.now(dt.timezone.utc).timestamp())
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "week": label,
+                    "start": start,
+                    "end": end,
+                    "complete": now >= end,
+                    "source": source,
+                    "exclusion_files": excl["files"],
+                    "recorded": recorded,
+                    **rep,
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    print(f"Cloudhil, real outside users, week {label}")
+    print(f"  {_paris(start)} -> {_paris(end - 60)} Europe/Paris" + ("" if now >= end else "  (week in progress)"))
+    print(f"  source: {source}")
+    print(f"  exclusions: {', '.join(excl['files']) or 'none found'}")
+    for note in excl["skipped"]:
+        print(f"  note: {note}")
+    print()
+    print(f"OUTSIDE USERS WITH A SUCCESSFUL FLASH: {rep['outside_users']}")
+    print()
+    print(f"Successful flashes on a real board: {rep['successful_flashes']}"
+          f" (counted {rep['counted_flashes']}, excluded {rep['successful_flashes'] - rep['counted_flashes']})"
+          f"; failed flashes: {rep['failed_flashes']}")
+    if rep["users"]:
+        print("Counted:")
+        for u in rep["users"]:
+            print(f"  {u['identity']:<20} {u['flashes']:>3} flash(es)  {', '.join(u['boards'])}")
+    if rep["excluded"]:
+        print("Excluded:")
+        for e in rep["excluded"]:
+            print(f"  {e['identity']:<20} {e['flashes']:>3} flash(es)  {e['reason']}")
+    if rep["counted_without_address_check"]:
+        print(f"Warning: {rep['counted_without_address_check']} counted flash(es) predate the flash log:"
+              " their address is a best match from the request log, their network class is unknown.")
+    fl = recorded.get("flash_log", {})
+    jb = recorded.get("jobs", {})
+    print()
+    print(f"Recorded: flash log {fl.get('rows', 0)} line(s) since {_utc(fl.get('since'))};"
+          f" jobs {jb.get('rows', 0)} since {_utc(jb.get('since'))}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

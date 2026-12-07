@@ -1,0 +1,7 @@
+# Public name of the service. Read at startup (CLOUDHIL_CANONICAL overrides `canonical`).
+# `canonical`: the address the service advertises (links, og:url, curl examples, llms.txt...).
+# `aliases`: other names the service answers on; when `canonical` differs from the requested
+# host and that host is an alias, human HTML pages redirect (301) to the canonical name.
+# API, MCP, text files, static files and POST requests are never redirected.
+canonical = "https://cloudhil.tech"
+aliases = ["https://cloudhil.com"]

@@ -1,0 +1,3 @@
+# Optional: let plugdev open USB hubs for uhubctl. Pi 5 RP1 still may not
+# implement per-port power switching; prefer pi_vbus_n6.sh + sudoers.
+SUBSYSTEM=="usb", ATTR{bDeviceClass}=="09", MODE="0664", GROUP="plugdev"

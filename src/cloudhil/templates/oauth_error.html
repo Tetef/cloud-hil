@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Could not connect — Cloudhil{% endblock %}
+{% block description %}Cloudhil connector sign-in could not continue.{% endblock %}
+{% block canonical %}/oauth/authorize{% endblock %}
+{% block body %}
+<section>
+  <p class="kicker">Claude connector</p>
+  <h1>Could not connect</h1>
+  <p class="lede">{{ message }}</p>
+  <p class="note"><a href="/privacy">Privacy</a> · <a href="/">Home</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Conditions — Cloudhil{% else %}Terms — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Conditions d’usage des bancs Cloudhil, de l’API HTTPS et du connecteur MCP.{% else %}Terms for using the Cloudhil remote MCU benches, the HTTPS API, and the MCP connector.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <p class="eyebrow">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</p>
+  <h1>{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</h1>
+  <p class="lead">{% if lang == 'fr' %}Cloudhil reçoit un ELF ou un BIN déjà compilé et le programme sur de vraies cartes STM32 et LPC. Ces conditions couvrent le site, l’API et le MCP à <code>https://cloudhil.com/mcp</code>.{% else %}Cloudhil lets you send a pre-built ELF or BIN to real STM32 and LPC benches. These terms cover the site, the HTTPS API, and the remote MCP connector at <code>https://cloudhil.com/mcp</code>.{% endif %}</p>
+</div></section>
+<section><div class="wrap prose">
+  {% if lang == 'fr' %}
+  <h2>Le service</h2>
+  <ul>
+    <li>Vous compilez en local. Cloudhil ne compile pas, et n’offre ni GDB, ni SSH, ni sonde de debug.</li>
+    <li>Un flash dure au plus 20 secondes, puis la carte est effacée. C’est un essai court.</li>
+    <li>Les cartes partagent un hôte. S’il est éteint, l’API le dit et ne programme rien. Aucune promesse de disponibilité.</li>
+    <li>Flasher est gratuit, sans bon ; une seule exécution à la fois sur le banc.</li>
+  </ul>
+  <h2>Ce qu’il ne faut pas envoyer</h2>
+  <ul>
+    <li>Octets d’option, RDP, OTP/BSEC, PFR/CMPA/CFPA LPC, ou clés de déverrouillage FLASH/OPT. Ces images sont refusées.</li>
+    <li>Secrets, identifiants ou données personnelles dans le firmware ou les notes.</li>
+    <li>Ce que vous n’avez pas le droit d’exécuter. Vous gardez vos droits sur le firmware et nous accordez le droit bref de le copier, le programmer et le supprimer.</li>
+  </ul>
+  <h2>Sans garantie</h2>
+  <p>Les bancs servent à l’essai et à l’apprentissage, pas à une disponibilité payante. Un firmware peut bloquer une session jusqu’à l’effacement, une sonde peut mettre une carte en quarantaine, un résultat peut être faux. N’en faites pas la seule preuve qu’un produit est bon à livrer.</p>
+  <p>Cloudhil ne vend pas de flash. Détails : <a href="/fr/privacy">la confidentialité</a>.</p>
+  <h2>Contact</h2>
+  <p>Questions : <a href="mailto:{{ contact }}">{{ contact }}</a>. N’envoyez ni firmware ni secrets.</p>
+  {% else %}
+  <h2>The service</h2>
+  <ul>
+    <li>You compile locally. Cloudhil does not compile, and it does not offer GDB, SSH, or a debug probe.</li>
+    <li>A flash runs for at most 20 seconds, then the board is erased (oneshot). This is a smoke test, not a long soak.</li>
+    <li>Benches share one flash host. If that host is down, the API says so and does not program a board. There is no promise that a bench is online.</li>
+    <li>Flashing is free, with no voucher; one run at a time on the bench.</li>
+  </ul>
+  <h2>What you must not send</h2>
+  <ul>
+    <li>Option bytes, RDP, OTP/BSEC, LPC PFR/CMPA/CFPA, or FLASH/OPT unlock keys. Those images are rejected.</li>
+    <li>Secrets, credentials, or personal data inside firmware or waitlist notes.</li>
+    <li>Anything you are not allowed to run on hardware you do not own. You keep the rights to your firmware; you grant Cloudhil a short-lived right to copy it to the flash host, program it, and delete it.</li>
+  </ul>
+  <h2>No warranty</h2>
+  <p>The benches are an evaluation service for traction and learning, not a paid availability product. Firmware can brick a session until erase, probes can quarantine a board, and results can be wrong. Do not use a Cloudhil run as the only proof that a product is safe to ship.</p>
+  <p>Cloudhil does not sell flashes. Privacy details are on <a href="/privacy">the privacy page</a>.</p>
+  <h2>Contact</h2>
+  <p>Questions: <a href="mailto:{{ contact }}">{{ contact }}</a>. Do not email firmware or secrets.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

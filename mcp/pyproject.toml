@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloudhil-mcp"
+version = "0.7.0"
+description = "MCP stdio server: flash pre-built STM32/LPC ELFs on Cloudhil real hardware. Does not compile."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Cloudhil", email = "contact@cloudhil.com" }]
+keywords = ["mcp", "stm32", "lpc", "embedded", "hil", "firmware"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Embedded Systems",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://cloudhil.com"
+Documentation = "https://cloudhil.com/AGENTS.md"
+Repository = "https://github.com/Tetef/cloud-hil"
+Issues = "https://github.com/Tetef/cloud-hil/issues"
+
+[project.scripts]
+cloudhil-mcp = "cloudhil_mcp:main"
+
+[tool.setuptools]
+py-modules = ["cloudhil_mcp"]

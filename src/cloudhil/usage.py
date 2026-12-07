@@ -1,0 +1,327 @@
+"""Weekly count of real outside users: read-only.
+
+One line per flash lives in table flash_log (written by the server). Nothing
+here writes to the database. Identities are fingerprints: no key, voucher or
+client IP is stored in clear (the privacy page promises hashed IPs).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import ipaddress
+import sqlite3
+import tomllib
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+PARIS = ZoneInfo("Europe/Paris")
+REPO = Path(__file__).resolve().parent.parent.parent
+EXCLUSIONS = REPO / "config" / "usage-exclusions.toml"
+EXCLUSIONS_LOCAL = REPO / "config" / "usage-exclusions.local.toml"
+# CIDRs larger than this are matched by scope only (hashes cannot be enumerated).
+_MAX_ENUM = 65536
+# Longest period one totals call may cover.
+MAX_WEEKS = 60
+_TAILNET = ipaddress.ip_network("100.64.0.0/10")
+_PRIVATE = [
+    ipaddress.ip_network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+]
+
+
+def fingerprint(value: str | None) -> str:
+    """Same truncated SHA-256 as store.ip_hash. '' for nothing."""
+    if not value:
+        return ""
+    return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+
+def ip_scope(ip: str | None) -> str:
+    """Class of a client address, kept because the address itself is hashed."""
+    try:
+        addr = ipaddress.ip_address((ip or "").strip().strip("[]"))
+    except ValueError:
+        return "unknown"
+    mapped = getattr(addr, "ipv4_mapped", None)
+    if mapped:
+        addr = mapped
+    if addr.is_loopback:
+        return "loopback"
+    if addr.version == 4 and addr in _TAILNET:
+        return "tailnet"
+    if addr.is_link_local:
+        return "link_local"
+    if any(addr.version == n.version and addr in n for n in _PRIVATE):
+        return "private"
+    return "public"
+
+
+def week_bounds(week: str | None = None, now: dt.datetime | None = None) -> tuple[str, int, int]:
+    """ISO week 'YYYY-Www' -> (label, start, end) epoch seconds.
+
+    Monday 00:00 to the next Monday 00:00, Europe/Paris. Default: current week.
+    """
+    if week:
+        year_s, _, num_s = week.upper().partition("-W")
+        monday = dt.date.fromisocalendar(int(year_s), int(num_s), 1)
+    else:
+        today = (now or dt.datetime.now(PARIS)).astimezone(PARIS).date()
+        monday = today - dt.timedelta(days=today.weekday())
+    iso = monday.isocalendar()
+    start = dt.datetime.combine(monday, dt.time(0, 0), PARIS)
+    end = dt.datetime.combine(monday + dt.timedelta(days=7), dt.time(0, 0), PARIS)
+    return f"{iso.year}-W{iso.week:02d}", int(start.timestamp()), int(end.timestamp())
+
+
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+    ).fetchone()
+    return bool(row)
+
+
+def recorded(conn: sqlite3.Connection) -> dict:
+    """What exists, and since when (epoch seconds, None when empty)."""
+    out: dict = {}
+    for table in ("flash_log", "jobs", "events", "api_keys"):
+        if not _has_table(conn, table):
+            out[table] = {"rows": 0, "since": None}
+            continue
+        n, since = conn.execute(f"SELECT COUNT(*), MIN(ts) FROM {table}").fetchone()
+        out[table] = {"rows": int(n), "since": since}
+    return out
+
+
+def flash_rows(conn: sqlite3.Connection, start: int, end: int) -> list[dict]:
+    """Every flash that reached the bench in [start, end), newest schema first.
+
+    Rows from flash_log are exact. Older flashes only exist in table jobs
+    (no client address there): source is 'jobs', and the address hash is the
+    one of the HTTP request logged within seconds of the job, when found.
+    """
+    conn.row_factory = sqlite3.Row
+    rows: list[dict] = []
+    seen: set[str] = set()
+    prefixes: dict[str, str] = {}
+    if _has_table(conn, "api_keys"):
+        for r in conn.execute("SELECT key_hash, prefix FROM api_keys"):
+            prefixes[r["key_hash"]] = r["prefix"]
+    if _has_table(conn, "flash_log"):
+        for r in conn.execute(
+            "SELECT * FROM flash_log WHERE ts>=? AND ts<? ORDER BY ts", (start, end)
+        ):
+            seen.add(r["job"])
+            rows.append(
+                {
+                    "ts": r["ts"],
+                    "job": r["job"],
+                    "board": r["board"],
+                    "ok": bool(r["ok"]),
+                    "key": (r["key_hash"] or "")[:16],
+                    "key_prefix": prefixes.get(r["key_hash"] or "", ""),
+                    "voucher": r["voucher_fp"] or "",
+                    "ip": r["ip_hash"] or "",
+                    "scope": r["ip_scope"] or "unknown",
+                    "via": r["via"] or "",
+                    "source": "flash_log",
+                }
+            )
+    if _has_table(conn, "jobs"):
+        for r in conn.execute(
+            "SELECT id, ts, board, status, detail, key_hash FROM jobs "
+            "WHERE ts>=? AND ts<? ORDER BY ts",
+            (start, end),
+        ):
+            if r["id"] in seen:
+                continue
+            # These two never reached a board.
+            if r["status"] != "ok" and (r["detail"] or "") in ("pi unreachable", "busy"):
+                continue
+            ev = None
+            if _has_table(conn, "events"):
+                ev = conn.execute(
+                    "SELECT ip_hash, path FROM events WHERE kind='http' "
+                    "AND path IN ('/api/v1/jobs/flash', '/mcp') AND ts>=? AND ts<=? "
+                    "ORDER BY ts, id LIMIT 1",
+                    (r["ts"], r["ts"] + 10),
+                ).fetchone()
+            rows.append(
+                {
+                    "ts": r["ts"],
+                    "job": r["id"],
+                    "board": r["board"],
+                    "ok": r["status"] == "ok",
+                    "key": (r["key_hash"] or "")[:16],
+                    "key_prefix": prefixes.get(r["key_hash"] or "", ""),
+                    "voucher": "",
+                    "ip": ev["ip_hash"] if ev else "",
+                    "scope": "legacy",
+                    "via": ("mcp" if ev["path"] == "/mcp" else "api") if ev else "",
+                    "source": "jobs",
+                }
+            )
+    rows.sort(key=lambda x: x["ts"])
+    return rows
+
+
+def load_exclusions(paths: list[Path] | None = None) -> dict:
+    """Merge the committed list and the optional local (gitignored) one."""
+    scopes: set[str] = set()
+    entries: list[dict] = []
+    files: list[str] = []
+    unreadable: list[str] = []
+    for path in paths or [EXCLUSIONS, EXCLUSIONS_LOCAL]:
+        try:
+            if not path.is_file():
+                continue
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:
+            # The private list is closed to some accounts on purpose. Say so:
+            # a count made without it may include our own addresses.
+            unreadable.append(str(path))
+            continue
+        files.append(str(path))
+        scopes.update(str(s) for s in data.get("scopes", []))
+        for item in data.get("exclude", []):
+            if isinstance(item, dict):
+                entries.append(item)
+    ip_hashes: dict[str, str] = {}
+    keys: list[tuple[str, str]] = []
+    vouchers: list[tuple[str, str]] = []
+    skipped: list[str] = [f"not readable by this account, ignored: {u}" for u in unreadable]
+    for item in entries:
+        reason = str(item.get("reason") or "listed")
+        if "ip" in item:
+            try:
+                net = ipaddress.ip_network(str(item["ip"]).strip(), strict=False)
+            except ValueError:
+                skipped.append(f"bad ip {item['ip']!r}")
+                continue
+            if net.num_addresses > _MAX_ENUM:
+                skipped.append(f"{net} too large to match by hash: covered by scopes only")
+                continue
+            for addr in net:
+                ip_hashes.setdefault(fingerprint(str(addr)), reason)
+        if "ip_hash" in item:
+            ip_hashes.setdefault(str(item["ip_hash"]).strip().lower(), reason)
+        if "key" in item:
+            keys.append((str(item["key"]).strip(), reason))
+        if "voucher" in item:
+            vouchers.append((str(item["voucher"]).strip().lower(), reason))
+    return {
+        "files": files,
+        "unreadable": unreadable,
+        "scopes": scopes,
+        "ip_hashes": ip_hashes,
+        "keys": keys,
+        "vouchers": vouchers,
+        "skipped": skipped,
+    }
+
+
+def why_excluded(row: dict, excl: dict) -> str | None:
+    """A flash is excluded when its key, its voucher or its address is listed."""
+    for value, reason in excl["keys"]:
+        if value and (row["key_prefix"].startswith(value) or row["key"].startswith(value.lower())):
+            return f"key: {reason}"
+    for value, reason in excl["vouchers"]:
+        if value and row["voucher"].startswith(value):
+            return f"voucher: {reason}"
+    if row["ip"] in excl["ip_hashes"]:
+        return f"ip: {excl['ip_hashes'][row['ip']]}"
+    if row["scope"] in excl["scopes"]:
+        return f"network: {row['scope']}"
+    return None
+
+
+def identity(row: dict) -> str:
+    """API key, else Pay With Prompt voucher, else address. Truncated for display."""
+    if row["key"]:
+        return "key:" + row["key"][:8]
+    if row["voucher"]:
+        return "voucher:" + row["voucher"][:8]
+    if row["ip"]:
+        return "ip:" + row["ip"][:8]
+    return "unidentified"
+
+
+def report(rows: list[dict], excl: dict) -> dict:
+    users: dict[str, dict] = {}
+    excluded: dict[tuple[str, str], int] = {}
+    failed = 0
+    ok_total = 0
+    legacy = 0
+    for row in rows:
+        if not row["ok"]:
+            failed += 1
+            continue
+        ok_total += 1
+        ident = identity(row)
+        reason = why_excluded(row, excl)
+        if reason:
+            excluded[(ident, reason)] = excluded.get((ident, reason), 0) + 1
+            continue
+        if row["source"] != "flash_log":
+            legacy += 1
+        u = users.setdefault(ident, {"identity": ident, "flashes": 0, "boards": set()})
+        u["flashes"] += 1
+        u["boards"].add(row["board"])
+    return {
+        "outside_users": len(users),
+        "counted_flashes": sum(u["flashes"] for u in users.values()),
+        "successful_flashes": ok_total,
+        "failed_flashes": failed,
+        "users": [
+            {"identity": u["identity"], "flashes": u["flashes"], "boards": sorted(u["boards"])}
+            for u in sorted(users.values(), key=lambda x: (-x["flashes"], x["identity"]))
+        ],
+        "excluded": [
+            {"identity": ident, "reason": reason, "flashes": n}
+            for (ident, reason), n in sorted(excluded.items())
+        ],
+        "counted_without_address_check": legacy,
+    }
+
+
+def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
+    """Weekly totals since `since`: numbers only, no identity leaves this function.
+
+    A user is an outside identity with one successful flash in the week. It
+    returns when it is counted in two different weeks of the period.
+    """
+    weeks: list[dict] = []
+    seen: dict[str, int] = {}
+    monday = dt.datetime.fromtimestamp(since, PARIS).date()
+    monday -= dt.timedelta(days=monday.weekday())
+    for _ in range(MAX_WEEKS):
+        iso = monday.isocalendar()
+        label, start, end = week_bounds(f"{iso.year}-W{iso.week:02d}")
+        if start > now:
+            break
+        rep = report(flash_rows(conn, start, end), excl)
+        idents = {u["identity"] for u in rep["users"]}
+        weeks.append(
+            {
+                "week": label,
+                "complete": now >= end,
+                "users": len(idents),
+                "new_users": len(idents - seen.keys()),
+                "actions": rep["counted_flashes"],
+                "excluded_actions": rep["successful_flashes"] - rep["counted_flashes"],
+            }
+        )
+        for ident in idents:
+            seen[ident] = seen.get(ident, 0) + 1
+        monday += dt.timedelta(days=7)
+    return {
+        "app": "cloudhil",
+        "action": "successful flash on a real board",
+        "identity": "API key, else voucher, else hashed address",
+        "weeks": weeks,
+        "users": len(seen),
+        "returning": sum(1 for n in seen.values() if n >= 2),
+        "exclusion_files": [Path(f).name for f in excl["files"]],
+        "exclusion_files_unreadable": [Path(f).name for f in excl.get("unreadable", [])],
+        "exclusion_entries": len(excl["ip_hashes"]) + len(excl["keys"]) + len(excl["vouchers"]),
+    }
