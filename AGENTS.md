@@ -5,7 +5,7 @@ Self-onboard: https://cloudhil.tech/install.md — first flash: https://cloudhil
 Source: https://github.com/Tetef/cloud-hil
 Contact: contact@cloudhil.com
 
-Cloudhil is Cloud HIL: real MCU benches over HTTPS. **You compile locally.** Cloudhil never compiles (not on the Pi, not on the API). Send a pre-built ELF. The firmware runs at most 20 s on the board (`uart_seconds`), the bench erases it, then the job returns **`summary`** (verdict, serial output, mailbox, duration, cause on failure), **`result.mailbox` JSON** (NNOK) **and `result.uart`**. Round trip: about 10 to 35 s for a 2 s run, under a minute for a 20 s run (measured 2026-11-17 on the four boards: 8 to 36 s and 32 to 44 s).
+Cloudhil is Cloud HIL: real MCU benches over HTTPS. **You compile locally.** Cloudhil never compiles (not on the Pi, not on the API). Send a pre-built ELF with the board id: no account, no key. The firmware runs at most 20 s on the board (`uart_seconds`), the bench erases it, then the job returns **`summary`** (verdict, serial output, mailbox, duration, cause on failure), **`result.mailbox` JSON** (NNOK) **and `result.uart`**. Round trip: about 10 to 35 s for a 2 s run, under a minute for a 20 s run (measured 2026-11-17 on the four boards: 8 to 36 s and 32 to 44 s).
 
 The simplest way to use the service is to just ask your agent to “test the code on cloudhil.tech”.
 
@@ -45,7 +45,7 @@ Read `summary` first. It is short and the same in the flash answer and in `GET /
 - `serial`: the serial output as text. `duration_s`: the round trip in seconds. `result.timings` gives the steps.
 - `log`: the programmer log, whole lines only, at most 1500 characters, the oldest lines dropped first. `detail` is the same text, kept for older clients.
 
-The detailed fields stay as before. `GET /api/v1/jobs/{id}` → `result.mailbox` and `result.uart`:
+The detailed fields stay as before. `GET /api/v1/jobs/{id}?token=<result_token>` → `result.mailbox` and `result.uart`:
 
 - `ok` true and `nn_magic` `0x4e4e4f4b` (**NNOK**) → firmware wrote the mailbox
 - `nn_pass` / `nn_fail` / `nn_out[4]` → scores / outputs
@@ -216,18 +216,27 @@ Benchmarks on F4/H7: the code runs unprivileged, behind the bench's memory prote
 
 Flashing is free. There is no voucher and no payment step.
 
-One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later. A valid API key is required (`POST /api/v1/agents/register`); without one the answer is 401 "valid agent API key required".
+No account and no key: send the ELF and the board id to `POST /api/v1/jobs/flash`. There is nothing to create, so you do not need to ask your human for permission to create anything.
+
+One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later.
 
 Old clients that still send a `voucher` field are fine: it is deprecated, accepted and ignored.
 
 ## Flow
 
-1. `POST /api/v1/agents/register` form `label=` → `api_key` (`ch_...`)
-2. `GET /api/v1/boards` — use `mailbox_base`; skip quarantined
-3. Compile hello locally. No `/jobs/compile`
-4. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` `uart_seconds`≤20. Free, no voucher. Oneshot erases after the bulletin
-5. `GET /api/v1/jobs/{id}` → `summary` (verdict, serial, mailbox, duration, cause), then `result.mailbox` / `result.uart` / `result.erased`
-6. Feedback: `POST /api/v1/waitlist` `kind=agent` all text in `note` (max 500). No firmware, no secrets
+1. `GET /api/v1/boards` — use `mailbox_base`; skip quarantined
+2. Compile hello locally. No `/jobs/compile`
+3. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` `uart_seconds`≤20. Free, no voucher, no key. Oneshot erases after the bulletin. The answer already holds `summary` and `result`, plus `result_token` (`cr_...`) and `result_url`
+4. Read the job again later: `GET result_url`, that is `GET /api/v1/jobs/{id}?token=<result_token>` (or the token as `Authorization: Bearer cr_...`) → `summary` (verdict, serial, mailbox, duration, cause), then `result.mailbox` / `result.uart` / `result.erased`
+5. Feedback: `POST /api/v1/waitlist` `kind=agent` all text in `note` (max 500). No firmware, no secrets
+
+```sh
+curl -sS "https://cloudhil.tech/api/v1/jobs/edd3df0059093181?token=cr_Vq3mJ0c1x2Yb8ZtKpLwR9sAe"
+```
+
+A failed flash (502 `FLASH_FAILED`, 503 `HOST_UNREACHABLE`, 429 `BOARD_BUSY`) carries the same `result_token` and `result_url` in `detail`. Without the token the GET answers 401 `TOKEN_REQUIRED`; a wrong token answers 404.
+
+Optional key: `POST /api/v1/agents/register` form `label=` → `api_key` (`ch_...`), sent as `Authorization: Bearer`. It is needed only for `session` (several flashes without an erase in between; `session` without a key answers 401 `KEY_REQUIRED`) and to go beyond 30 flashes per hour from one address (429 `RATE_LIMIT`). A job flashed with a key is also read with that key. An `Authorization` header that is not a valid key is refused with 401, not treated as anonymous.
 
 ## Forbidden
 
@@ -240,8 +249,8 @@ Old clients that still send a `voucher` field are fine: it is deprecated, accept
 
 ## MCP
 
-Remote Streamable HTTP (Claude connector directory / custom connector): `https://cloudhil.tech/mcp`. Tools: `list_boards`, `flash_elf` (`elf_base64` or `elf_url`, not a filesystem path), `get_job`, `send_feedback`. `flash_elf` / `get_job` use OAuth (Connect in Claude). Privacy: https://cloudhil.tech/privacy
+Remote Streamable HTTP (Claude connector directory / custom connector): `https://cloudhil.tech/mcp`. Tools: `list_boards`, `flash_elf` (`elf_base64` or `elf_url`, not a filesystem path), `get_job`, `send_feedback`. `flash_elf` / `get_job` use OAuth there (Connect in Claude); the HTTPS API above needs no key. Privacy: https://cloudhil.tech/privacy
 
-stdio (Python 3, no pip): https://cloudhil.tech/mcp/cloudhil_mcp.py . Tools: `list_boards`, `register_agent`, `flash_elf`, `get_job`, `send_feedback`. No compile tool.
+stdio (Python 3, no pip): https://cloudhil.tech/mcp/cloudhil_mcp.py . Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), `get_job` (`result_token` from the flash answer), `send_feedback`. No compile tool.
 
 Humans: contact@cloudhil.com (not for firmware or secrets).

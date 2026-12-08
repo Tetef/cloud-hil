@@ -36,7 +36,7 @@ Do not claim hardware-tested unless that job succeeded. Do not POST `n6-nn/nn.el
 
 ## Cost
 
-Flashing is free: no voucher, no payment, nothing to earn. The bench runs one job at a time (429 `BOARD_BUSY` if it is busy). An old `voucher` form field is deprecated: accepted and ignored.
+Flashing is free: no account, no key, no voucher, no payment, nothing to earn or to ask your human for. The bench runs one job at a time (429 `BOARD_BUSY` if it is busy). An old `voucher` form field is deprecated: accepted and ignored.
 
 ## Boards
 
@@ -49,10 +49,12 @@ Do not invent other boards (no H723, no Zynq, no FPGA).
 
 ## Flow
 
-1. `POST /api/v1/agents/register` → `api_key`
+1. `GET /api/v1/boards`
 2. Compile ELF locally (N6: see AGENTS.md « nucleo-n6 build recipe »)
-3. `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` (free, no voucher)
-4. `GET /api/v1/jobs/{id}` → `summary` (`verdict` pass / fail / no_mailbox / flash_failed, `serial`, `mailbox`, `duration_s`, `cause`), then `result.mailbox` and `result.uart`; `log` is the bounded programmer log
+3. `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` (free, no key, no voucher); the answer has the result plus `result_token` and `result_url`
+4. `GET result_url` (`/api/v1/jobs/{id}?token=<result_token>`) → `summary` (`verdict` pass / fail / no_mailbox / flash_failed, `serial`, `mailbox`, `duration_s`, `cause`), then `result.mailbox` and `result.uart`; `log` is the bounded programmer log
 5. `POST /api/v1/waitlist` `kind=agent` feedback in `note`
+
+Optional: `POST /api/v1/agents/register` → `api_key` (`Authorization: Bearer`), needed only for `session` and to go beyond 30 flashes per hour from one address.
 
 Forbidden: option bytes, OTP, LPC PFR, GDB, remote compile, secrets in notes.

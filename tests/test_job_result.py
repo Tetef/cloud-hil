@@ -94,8 +94,8 @@ def test_old_jobs_get_a_summary_too():
     appmod.store.job_insert("00000000000000aa", "nucleo-f4", "error", "pi unreachable")
     appmod.store.job_insert("00000000000000ab", "nucleo-f4", "ok", "Info : done", None, _ok_result())
     with patch("cloudhil.app._bearer", return_value=None):
-        bad = appmod.api_job("00000000000000aa")
-        good = appmod.api_job("00000000000000ab")
+        bad = appmod.api_job("00000000000000aa", authorization="Bearer test")
+        good = appmod.api_job("00000000000000ab", authorization="Bearer test")
     assert bad["status"] == "error" and bad["summary"]["ok"] is False and "unreachable" in bad["summary"]["cause"]
     assert bad["detail"] == bad["log"] == "pi unreachable"
     assert set(good) == {"id", "ts", "board", "status", "summary", "result", "log", "detail"}
@@ -226,12 +226,17 @@ def test_selftest_flashes_only_the_official_hello(tmp_path):
                     "key_hash": None, "selftest": True, "uart": "3"}
 
 
-def test_public_flash_still_needs_a_key():
+def test_public_flash_needs_no_key_but_refuses_a_bad_one():
     from starlette.testclient import TestClient
 
+    files = {"firmware": ("f4.elf", b"\x7fELF", "application/octet-stream")}
     with TestClient(appmod.app, client=("127.0.0.1", 50000)) as local:
-        r = local.post("/api/v1/jobs/flash", data={"board": "nucleo-f4"},
-                       files={"firmware": ("f4.elf", b"\x7fELF", "application/octet-stream")})
+        # No key: the request gets past authentication and stops at the (invalid) ELF.
+        r = local.post("/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files)
+        assert r.status_code == 400
+        # A key that is sent but not valid is still refused.
+        r = local.post("/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files,
+                       headers={"Authorization": "Bearer ch_notakey"})
     assert r.status_code == 401
 
 

@@ -158,6 +158,35 @@ def test_a_key_seen_at_an_excluded_place_is_ours_until_invited(tmp_path):
     assert rep["outside_users"] == 2 and rep["counted_flashes"] == 3 and not rep["excluded"]
 
 
+def test_a_flash_without_a_key_counts_when_the_owner_names_the_job(tmp_path):
+    """No key any more: colleagues at one excluded address are told apart by the jobs the owner names."""
+    office = "203.0.113.40"
+    jobs = {n: f"{i:016x}" for i, n in enumerate(("own", "ana1", "ana2", "ben", "walkin"), start=0xA0)}
+    for name in ("own", "ana1", "ana2", "ben"):
+        _line(jobs[name], key=None, voucher="", ip=office)          # all without a key, from the excluded place
+    _line(jobs["walkin"], key=None, voucher="", ip="198.51.100.90")  # a stranger without a key: counted by address
+    local = tmp_path / "local.toml"
+    local.write_text(f'[[exclude]]\nip = "{office}"\nreason = "office"\n')
+    rep = _report(files=[usage.EXCLUSIONS, local])
+    assert rep["outside_users"] == 1 and rep["users"][0]["identity"].startswith("ip:")
+    assert sum(e["flashes"] for e in rep["excluded"]) == 4
+    invited = tmp_path / "includes.toml"
+    invited.write_text(
+        f'[[include]]\njob = "{jobs["ana1"]}"\nwho = "Ana"\nreason = "colleague, said the owner"\n'
+        f'[[include]]\njob = "{jobs["ana2"]}"\nwho = "ana"\nreason = "same colleague, second run"\n'
+        f'[[include]]\njob = "{jobs["ben"]}"\nreason = "another colleague"\n'
+        '[[include]]\njob = "not-a-job"\nreason = "typo"\n'
+    )
+    excl = usage.load_exclusions([usage.EXCLUSIONS, local, invited])
+    assert any("not-a-job" in line for line in excl["skipped"])
+    rep = _report(files=[usage.EXCLUSIONS, local, invited])
+    idents = sorted(u["identity"] for u in rep["users"])
+    # two runs under one label are one user; a job with no label is a user of its own
+    assert idents[:2] == ["invited:" + jobs["ben"][:8], "invited:ana"] and idents[2].startswith("ip:")
+    assert rep["outside_users"] == 3 and rep["counted_flashes"] == 4 and rep["users_counted_by_include"] == 2
+    assert [(e["reason"], e["flashes"]) for e in rep["excluded"]] == [("ip: office", 1)]   # the owner's own run
+
+
 def test_the_invited_list_is_a_local_file_that_is_never_committed():
     assert usage.INCLUSIONS_LOCAL.name == "usage-includes.local.toml"
     assert "config/usage-includes.local.toml" in (REPO / ".gitignore").read_text(encoding="utf-8")

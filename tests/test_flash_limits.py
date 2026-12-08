@@ -94,12 +94,17 @@ class FlashLimitTests(unittest.TestCase):
             self.assertFalse(hasattr(appmod, name), name)
         self.assertFalse(hasattr(store, "flash_count_since"))
 
-    def test_flash_needs_an_api_key(self):
+    def test_flash_needs_no_api_key_but_refuses_an_invalid_one(self):
+        files = {"firmware": ("fw.bin", b"\x00\x01\x02\x03", "application/octet-stream")}
         resp = self.client.post(
-            "/api/v1/jobs/flash",
-            data={"board": "nucleo-f4"},
-            files={"firmware": ("fw.bin", b"\x00\x01\x02\x03", "application/octet-stream")},
+            "/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files,
             headers={"X-Real-IP": "203.0.113.5"},
+        )
+        # No key: past authentication, the mocked copy to the bench fails.
+        self.assertEqual(resp.status_code, 502, resp.text)
+        resp = self.client.post(
+            "/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files,
+            headers={"X-Real-IP": "203.0.113.5", "Authorization": "Bearer ch_notakey"},
         )
         self.assertEqual(resp.status_code, 401, resp.text)
         self.assertIn("valid agent API key required", resp.text)

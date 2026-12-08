@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -130,6 +131,7 @@ def init() -> None:
         for stmt in (
             "ALTER TABLE jobs ADD COLUMN key_hash TEXT",
             "ALTER TABLE jobs ADD COLUMN result TEXT",
+            "ALTER TABLE jobs ADD COLUMN access_hash TEXT",
         ):
             try:
                 c.execute(stmt)
@@ -300,6 +302,11 @@ def key_ok(token: str | None) -> bool:
     return bool(row) and row["revoked"] == 0
 
 
+def token_hash(token: str | None) -> str:
+    """Fingerprint of a job's result token. The token itself is never stored."""
+    return hashlib.sha256((token or "").encode()).hexdigest()
+
+
 def job_insert(
     job_id: str,
     board: str,
@@ -307,11 +314,12 @@ def job_insert(
     detail: str,
     key_hash: str | None = None,
     result: dict | None = None,
+    access_hash: str | None = None,
 ) -> None:
     with _lock:
         c = _conn()
         c.execute(
-            "INSERT INTO jobs(id,ts,board,status,detail,key_hash,result) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO jobs(id,ts,board,status,detail,key_hash,result,access_hash) VALUES(?,?,?,?,?,?,?,?)",
             (
                 job_id,
                 int(time.time()),
@@ -320,6 +328,7 @@ def job_insert(
                 detail[:2000],
                 key_hash,
                 json.dumps(result) if result else None,
+                access_hash,
             ),
         )
         c.commit()
@@ -374,7 +383,14 @@ def usage_totals(since: int, now: int) -> dict:
             c.close()
 
 
-def job_get(job_id: str, key_hash: str | None = None) -> dict | None:
+def job_get(job_id: str, key_hash: str | None = None, access_hash: str | None = None) -> dict | None:
+    """One job. With no proof at all: internal use, any job.
+
+    `access_hash`: the fingerprint of the result token given when the job was flashed;
+    it must be the job's own. `key_hash`: the key that flashed the job. A job flashed
+    without a key is read with its token only: its id alone is public (the status page
+    shows the last one), and somebody else's key is no proof.
+    """
     with _lock:
         c = _conn()
         row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
@@ -382,8 +398,16 @@ def job_get(job_id: str, key_hash: str | None = None) -> dict | None:
     if not row:
         return None
     d = dict(row)
-    if key_hash and d.get("key_hash") and d["key_hash"] != key_hash:
-        return None
+    stored = d.pop("access_hash", None)
+    if access_hash is not None:
+        if not stored or not hmac.compare_digest(stored, access_hash):
+            return None
+    elif key_hash:
+        if d.get("key_hash"):
+            if d["key_hash"] != key_hash:
+                return None
+        elif stored:
+            return None
     raw = d.get("result")
     if raw:
         try:

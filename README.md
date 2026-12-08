@@ -33,7 +33,7 @@ URL: `https://cloudhil.tech/mcp` (Streamable HTTP). Add it in Claude as a custom
 
 https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Cloudhil&connectorUrl=https%3A%2F%2Fcloudhil.tech%2Fmcp
 
-`list_boards` and `send_feedback` work before sign-in. `flash_elf` / `get_job` open OAuth. Pass the ELF as `elf_base64` (or `elf_url` on https), not a local path. Privacy: https://cloudhil.tech/privacy
+`list_boards` and `send_feedback` work before sign-in. `flash_elf` / `get_job` open OAuth; the HTTPS API below needs no key. Pass the ELF as `elf_base64` (or `elf_url` on https), not a local path. Privacy: https://cloudhil.tech/privacy
 
 ## MCP stdio (Python 3, no pip)
 
@@ -54,15 +54,15 @@ Cursor / Claude Desktop:
 }
 ```
 
-Tools: `list_boards`, `register_agent`, `flash_elf`, `get_job`, `send_feedback`. No compile tool.
+Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), `get_job` (`result_token` from the flash answer), `send_feedback`. No compile tool.
 
 ## API
 
-`POST /api/v1/agents/register` → Bearer `ch_…`  
-`POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf`  
+`POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` (no account, no key) → result plus `result_token` and `result_url`  
 Free, no voucher; one run at a time on the bench (429 `BOARD_BUSY` if it is busy). The old `voucher` field is deprecated and ignored.
 
-`GET /api/v1/jobs/{id}` → `result.mailbox` and `result.uart`  
+`GET /api/v1/jobs/{id}?token=<result_token>` (that is `result_url`) → `result.mailbox` and `result.uart`  
+Optional: `POST /api/v1/agents/register` → Bearer `ch_…`, needed only for `session` and to go beyond 30 flashes per hour from one address.  
 Feedback: `POST /api/v1/waitlist` `kind=agent` field `note`
 
 Boards: `nucleo-n6` (NUCLEO-N657X0-Q), `disco-h7` (STM32H735G-DK), `nucleo-f4` (NUCLEO-F429ZI), `lpc55569-evk` (LPCXpresso55569).

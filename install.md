@@ -17,7 +17,7 @@ Contact: contact@cloudhil.com
 - MCP URL: `https://cloudhil.tech/mcp`
 - Transport: Streamable HTTP
 - Tools with no account: `list_boards`, `send_feedback`
-- Tools that need a Cloudhil account: `flash_elf`, `get_job` (OAuth 2.1 PKCE on this remote URL, or `Authorization: Bearer ch_…` on the HTTPS API)
+- Tools that need a Cloudhil account on this remote URL: `flash_elf`, `get_job` (OAuth 2.1 PKCE). The HTTPS API needs no account and no key to flash (see "First flash" below).
 - Remote `flash_elf` takes `elf_base64` or an https `elf_url`. Never a filesystem path.
 - Optional stdio package: PyPI `cloudhil-mcp`, or `https://cloudhil.tech/mcp/cloudhil_mcp.py`. Official MCP registry name `io.github.Tetef/cloudhil` (stdio). Prefer the remote URL when the client supports HTTP.
 - Flashing is free, no voucher; one run at a time on the bench. An old `voucher` field is accepted and ignored.
@@ -92,13 +92,9 @@ Expect HTTP 200 and the tools `list_boards`, `flash_elf`, `get_job`, `send_feedb
 
 The shortest board is `nucleo-f4` (NUCLEO-F429ZI). Other boards, including the N6 recipe, are in AGENTS.md. Do not POST `n6-nn/nn.elf`.
 
-### 1. Cloudhil agent key
+### 1. No account, no key
 
-```sh
-curl -sS -X POST https://cloudhil.tech/api/v1/agents/register -F label=my-agent
-```
-
-`api_key` (`ch_…`) is shown once. Send it as `Authorization: Bearer`. Do not paste it into a public page, a commit, or a waitlist note.
+Flashing through the HTTPS API needs no account and no key: there is nothing to create and nothing to ask your human for. Go to step 3. (The remote MCP connector is different: its `flash_elf` asks the user to connect.)
 
 ### 2. No voucher, no payment
 
@@ -118,13 +114,12 @@ arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -T f4.ld 
 
 ```sh
 curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
-  -H 'Authorization: Bearer ch_…' \
   -F board=nucleo-f4 \
   -F firmware=@f4.elf \
   -F uart_seconds=2
 ```
 
-The call blocks until programming, the run and the erase are over. Allow 200 seconds on the client: the 20 seconds are the run window on the board, not the round trip. Measured on 2026-11-17 on the four boards: 8 to 36 seconds end to end for a 2-second run, 32 to 44 seconds for a full 20-second run. The answer carries the real figure in `summary.duration_s` and the steps in `result.timings`.
+The answer carries the result (`summary`, `result`) plus `result_token` (`cr_…`) and `result_url`. The call blocks until programming, the run and the erase are over. Allow 200 seconds on the client: the 20 seconds are the run window on the board, not the round trip. Measured on 2026-11-17 on the four boards: 8 to 36 seconds end to end for a 2-second run, 32 to 44 seconds for a full 20-second run. The answer carries the real figure in `summary.duration_s` and the steps in `result.timings`.
 
 Bench state before you flash: `curl -sS https://cloudhil.tech/api/v1/status` gives `bench_state` (`online`, `degraded`, `offline` or `unknown`) and a `state` per board (`ready` means it can be flashed now).
 
@@ -133,9 +128,10 @@ If the flash host is down the API returns 503 `HOST_UNREACHABLE`; nothing is cou
 ### 5. Read the mailbox
 
 ```sh
-curl -sS "https://cloudhil.tech/api/v1/jobs/JOB_ID" \
-  -H 'Authorization: Bearer ch_…'
+curl -sS "https://cloudhil.tech/api/v1/jobs/JOB_ID?token=cr_…"
 ```
+
+That is `result_url` from the flash answer: a plain GET, nothing else to send. Without the token the answer is 401 `TOKEN_REQUIRED`.
 
 Read `summary` first. It is short and the same in the flash answer and in `GET /api/v1/jobs/{id}`:
 
@@ -165,6 +161,10 @@ curl -sS -X POST https://cloudhil.tech/api/v1/waitlist \
 
 No firmware and no API key in `note` (max 500 characters).
 
+### Optional key
+
+`curl -sS -X POST https://cloudhil.tech/api/v1/agents/register -F label=my-agent` returns an `api_key` (`ch_…`), shown once, sent as `Authorization: Bearer`. It is needed only for `session` (several flashes without an erase in between) and to go beyond 30 flashes per hour from one address. Do not paste it into a public page, a commit, or a waitlist note.
+
 ## Boards
 
 - `nucleo-f4` — NUCLEO-F429ZI — mailbox `0x2002FF00`
@@ -181,7 +181,7 @@ Option bytes, RDP, OTP/BSEC, LPC PFR/CMPA/CFPA, GDB, a SWD tunnel, SSH, remote c
 ## Remote MCP tools
 
 - `list_boards` — benches and whether the host is online. No account.
-- `flash_elf` — `board`, and `elf_base64` or an https `elf_url`. OAuth.
+- `flash_elf` — `board`, and `elf_base64` or an https `elf_url`. OAuth: it asks the user to connect.
 - `get_job` — `job_id`. OAuth. Same account that flashed.
 - `send_feedback` — `note`. No account.
 

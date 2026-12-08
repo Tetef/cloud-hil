@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import ipaddress
+import re
 import sqlite3
 import tomllib
 from pathlib import Path
@@ -22,7 +23,8 @@ EXCLUSIONS_LOCAL = REPO / "config" / "usage-exclusions.local.toml"
 # Keys counted even from a listed address (people invited by the owner who use the
 # service from a place that is excluded as a whole). Never committed.
 INCLUSIONS_LOCAL = REPO / "config" / "usage-includes.local.toml"
-_MIN_INCLUDE = 8      # an include must name a key precisely: no empty or one-letter prefix
+_MIN_INCLUDE = 8
+_JOB_RE = re.compile(r"[0-9a-f]{16}")      # an include must name a key precisely: no empty or one-letter prefix
 # CIDRs larger than this are matched by scope only (hashes cannot be enumerated).
 _MAX_ENUM = 65536
 # Longest period one totals call may cover.
@@ -218,12 +220,24 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
         if "voucher" in item:
             vouchers.append((str(item["voucher"]).strip().lower(), reason))
     includes: list[tuple[str, str]] = []
+    include_jobs: dict[str, tuple[str, str]] = {}
     for item in included:
+        reason = str(item.get("reason") or "listed")
+        if "job" in item:
+            # A flash sent without a key has no identity of its own. The owner names the
+            # job and says who it was (`who`, any label): two jobs with one label are one user.
+            job = str(item.get("job") or "").strip().lower()
+            if not _JOB_RE.fullmatch(job):
+                skipped.append(f"include ignored: job {job!r} is not a 16-hex job id")
+                continue
+            who = "".join(ch for ch in str(item.get("who") or "").strip().lower() if ch.isalnum() or ch in "-_")[:24]
+            include_jobs[job] = (who or job[:8], reason)
+            continue
         value = str(item.get("key") or "").strip()
         if len(value) < _MIN_INCLUDE:
             skipped.append(f"include ignored: key {value!r} is shorter than {_MIN_INCLUDE} characters")
             continue
-        includes.append((value, str(item.get("reason") or "listed")))
+        includes.append((value, reason))
     return {
         "files": files,
         "unreadable": unreadable,
@@ -232,6 +246,7 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
         "keys": keys,
         "vouchers": vouchers,
         "includes": includes,
+        "include_jobs": include_jobs,
         "skipped": skipped,
     }
 
@@ -242,10 +257,13 @@ def _key_matches(row: dict, value: str) -> bool:
 
 
 def why_included(row: dict, excl: dict) -> str | None:
-    """A listed key is counted wherever it flashes from: its address is not looked at."""
+    """A listed key, or a listed job, is counted wherever it was flashed from: its address is not looked at."""
     for value, reason in excl.get("includes", []):
         if _key_matches(row, value):
             return reason
+    listed = excl.get("include_jobs", {}).get(row.get("job") or "")
+    if listed:
+        return listed[1]
     return None
 
 
@@ -290,10 +308,13 @@ def keys_seen_at_excluded_places(rows: list[dict], excl: dict) -> set[str]:
 SEEN_AT_EXCLUDED = "key: also used from an excluded address"
 
 
-def identity(row: dict) -> str:
-    """API key, else Pay With Prompt voucher, else address. Truncated for display."""
+def identity(row: dict, excl: dict | None = None) -> str:
+    """API key, else the person named for a listed job, else voucher, else address. Truncated for display."""
     if row["key"]:
         return "key:" + row["key"][:8]
+    listed = (excl or {}).get("include_jobs", {}).get(row.get("job") or "")
+    if listed:
+        return "invited:" + listed[0]
     if row["voucher"]:
         return "voucher:" + row["voucher"][:8]
     if row["ip"]:
@@ -316,7 +337,7 @@ def report(rows: list[dict], excl: dict, ours: set[str] | None = None) -> dict:
             failed += 1
             continue
         ok_total += 1
-        ident = identity(row)
+        ident = identity(row, excl)
         reason = why_excluded(row, excl)
         if not reason and row["key"] and row["key"] in ours:
             reason = SEEN_AT_EXCLUDED
@@ -386,12 +407,12 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     return {
         "app": "cloudhil",
         "action": "successful flash on a real board",
-        "identity": "API key, else voucher, else hashed address",
+        "identity": "API key, else the person named for a listed job, else voucher, else hashed address",
         "weeks": weeks,
         "users": len(seen),
         "returning": sum(1 for n in seen.values() if n >= 2),
         "exclusion_files": [Path(f).name for f in excl["files"]],
         "exclusion_files_unreadable": [Path(f).name for f in excl.get("unreadable", [])],
         "exclusion_entries": len(excl["ip_hashes"]) + len(excl["keys"]) + len(excl["vouchers"]),
-        "include_entries": len(excl.get("includes", [])),
+        "include_entries": len(excl.get("includes", [])) + len(excl.get("include_jobs", {})),
     }

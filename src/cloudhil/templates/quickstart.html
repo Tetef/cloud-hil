@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{% if lang == 'fr' %}Premier flash en 5 minutes — Cloudhil{% else %}First flash in 5 minutes — Cloudhil{% endif %}{% endblock %}
-{% block description %}{% if lang == 'fr' %}Compilez un hello Nucleo-F429ZI, envoyez l’ELF (gratuit, sans bon), lisez la mailbox NNOK.{% else %}Compile a Nucleo-F429ZI hello locally, post the ELF to Cloudhil (free, no voucher), and read the NNOK mailbox.{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Compilez un hello Nucleo-F429ZI, envoyez l’ELF (gratuit, sans compte ni clé, sans bon), lisez la mailbox NNOK.{% else %}Compile a Nucleo-F429ZI hello locally, post the ELF to Cloudhil (free, no account, no key, no voucher), and read the NNOK mailbox.{% endif %}{% endblock %}
 {% block body %}
 <section class="hero">
   <div class="wrap">
@@ -14,31 +14,28 @@
     <h2>{% if lang == 'fr' %}Il vous faut{% else %}What you need{% endif %}</h2>
     <ul>
       <li><code>arm-none-eabi-gcc</code> {% if lang == 'fr' %}et{% else %}and{% endif %} <code>curl</code>.</li>
-      <li>{% if lang == 'fr' %}Une clé d’agent Cloudhil (<code>ch_…</code>), montrée une fois.{% else %}A Cloudhil agent key (<code>ch_…</code>), shown once.{% endif %}</li>
+      <li>{% if lang == 'fr' %}Ni compte ni clé : il n’y a rien à créer.{% else %}No account and no key: there is nothing to create.{% endif %}</li>
       <li>{% if lang == 'fr' %}Rien à payer ni à gagner : flasher est gratuit, sans bon ; une seule exécution à la fois sur le banc.{% else %}Nothing to pay or earn: flashing is free, no voucher; one run at a time on the bench.{% endif %}</li>
     </ul>
-    <p>{% if lang == 'fr' %}Utilisez https://. Le http:// nu est redirigé et ne flashe pas. Ne publiez pas la clé.{% else %}Use https://. Plain http:// redirects and will not flash. Do not put the key on a public page.{% endif %}</p>
-    <h2>{% if lang == 'fr' %}1. Enregistrer un agent{% else %}1. Register an agent{% endif %}</h2>
-    <div class="code"><div class="bar"><i></i><span>register</span><button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button></div>
-    <pre>curl -sS -X POST https://cloudhil.com/api/v1/agents/register -F label=my-agent</pre></div>
-    <p>{% if lang == 'fr' %}Envoyez <code>api_key</code> dans <code>Authorization: Bearer</code>.{% else %}Send <code>api_key</code> as <code>Authorization: Bearer</code> on the flash and job calls.{% endif %}</p>
-    <h2>{% if lang == 'fr' %}2. Pas de bon, pas de paiement{% else %}2. No voucher, no payment{% endif %}</h2>
+    <p>{% if lang == 'fr' %}Utilisez https://. Le http:// nu est redirigé et ne flashe pas. Ne publiez pas la clé si vous en utilisez une.{% else %}Use https://. Plain http:// redirects and will not flash. Do not put a key on a public page if you use one.{% endif %}</p>
+    <h2>{% if lang == 'fr' %}1. Pas de bon, pas de paiement{% else %}1. No voucher, no payment{% endif %}</h2>
     <p>{% if lang == 'fr' %}Flasher est gratuit, sans bon ; une seule exécution à la fois sur le banc (HTTP 429 <code>BOARD_BUSY</code> s’il est occupé). L’ancien champ <code>voucher</code> est obsolète : il est accepté et ignoré.{% else %}Flashing is free, no voucher; one run at a time on the bench (HTTP 429 <code>BOARD_BUSY</code> if it is busy). The old <code>voucher</code> field is deprecated: it is accepted and ignored.{% endif %}</p>
-    <h2>{% if lang == 'fr' %}3. Compiler le hello{% else %}3. Compile the hello{% endif %}</h2>
+    <h2>{% if lang == 'fr' %}2. Compiler le hello{% else %}2. Compile the hello{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>nucleo-f4</span><button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button></div>
     <pre>curl -fsSL -o hello.c https://cloudhil.com/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.com/hello/src/f4.ld
 arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 \
   -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c</pre></div>
     <p>{% if lang == 'fr' %}Cloudhil ne compile pas. N’envoyez pas <code>n6-nn/nn.elf</code>. Les autres cartes sont dans <a href="/AGENTS.md">AGENTS.md</a>.{% else %}Cloudhil does not compile. Do not upload <code>n6-nn/nn.elf</code>. Other boards are in <a href="/AGENTS.md">AGENTS.md</a>.{% endif %}</p>
-    <h2>{% if lang == 'fr' %}4. Flasher et lire la mailbox{% else %}4. Flash and read the mailbox{% endif %}</h2>
+    <h2>{% if lang == 'fr' %}3. Flasher et lire la mailbox{% else %}3. Flash and read the mailbox{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>flash</span><button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button></div>
     <pre>curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
-  -H 'Authorization: Bearer ch_…' \
   -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2
-curl -sS "https://cloudhil.com/api/v1/jobs/JOB_ID" \
-  -H 'Authorization: Bearer ch_…'</pre></div>
+curl -sS "https://cloudhil.com/api/v1/jobs/JOB_ID?token=cr_…"</pre></div>
+    <p>{% if lang == 'fr' %}La réponse du flash contient déjà le résultat, plus <code>result_token</code> (<code>cr_…</code>) et <code>result_url</code> : un simple GET sur <code>result_url</code> relit le job.{% else %}The flash answer already holds the result, plus <code>result_token</code> (<code>cr_…</code>) and <code>result_url</code>: a plain GET on <code>result_url</code> reads the job again.{% endif %}</p>
     <p>{% if lang == 'fr' %}Succès : <code>result.mailbox.ok</code> vrai et <code>nn_magic</code> <code>0x4e4e4f4b</code> (NNOK). L’UART est dans <code>result.uart</code>. Un banc éteint renvoie HTTP 503 et n’est pas compté dans la limite du jour.{% else %}Success: <code>result.mailbox.ok</code> true and <code>nn_magic</code> <code>0x4e4e4f4b</code> (NNOK). UART text is <code>result.uart</code>. A down bench is HTTP 503 and is not counted against the daily limit.{% endif %}</p>
+    <h2>{% if lang == 'fr' %}Clé facultative{% else %}Optional key{% endif %}</h2>
+    <p>{% if lang == 'fr' %}Une clé est facultative : <code>POST /api/v1/agents/register</code> en donne une (<code>ch_…</code>). Elle ne sert que pour <code>session</code> (plusieurs flashs sans effacement entre eux) et pour dépasser 30 flashs par heure depuis une même adresse.{% else %}A key is optional: <code>POST /api/v1/agents/register</code> gives one (<code>ch_…</code>). It is needed only for <code>session</code> (several flashes without an erase in between) and to go beyond 30 flashes per hour from one address.{% endif %}</p>
     <h2>{% if lang == 'fr' %}Depuis un agent{% else %}From an agent{% endif %}</h2>
     <p>{% if lang == 'fr' %}Collez <a href="/install.md">install.md</a> ou indiquez-le à l’agent. MCP distant : <code>https://cloudhil.com/mcp</code>. Swagger : <a href="/docs">/docs</a>. Confidentialité : <a href="{% if lang == 'fr' %}/fr{% endif %}/privacy">/privacy</a>.{% else %}Paste <a href="/install.md">install.md</a> or point the agent at it. Remote MCP: <code>https://cloudhil.com/mcp</code> (Streamable HTTP). Swagger stays at <a href="/docs">/docs</a>. Privacy: <a href="/privacy">/privacy</a>.{% endif %}</p>
     <p>{% if lang == 'fr' %}Inscrit au registre MCP officiel sous le nom <code>io.github.Tetef/cloudhil</code>, et sur <a href="https://glama.ai/mcp/connectors/io.github.Tetef/cloudhil">Glama</a>, qui note les outils et vérifie que le point distant répond.{% else %}Listed in the official MCP registry as <code>io.github.Tetef/cloudhil</code>, and on <a href="https://glama.ai/mcp/connectors/io.github.Tetef/cloudhil">Glama</a>, which scores the tools and checks that the endpoint answers.{% endif %}</p>

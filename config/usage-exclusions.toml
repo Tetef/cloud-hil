@@ -39,3 +39,11 @@ reason = "VPS: our bots and internal tests"
 # [[include]]
 # key = "1a2b3c4d"             # start of the key fingerprint shown by the report, 8 characters or more
 # reason = "invited by the owner, 2026-12-08"
+#
+# A flash sent without a key has no identity of its own: name the job instead. Two jobs
+# with the same `who` are one user; without `who`, each job is a user of its own.
+#
+# [[include]]
+# job = "0123456789abcdef"     # the 16-hex job id of the flash
+# who = "colleague-b"          # any label, never a real name
+# reason = "invited by the owner, 2026-12-09"

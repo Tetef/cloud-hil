@@ -37,14 +37,14 @@ The stdio file is also served at https://cloudhil.tech/mcp/cloudhil_mcp.py (Pyth
 }
 ```
 
-`CLOUDHIL_API_KEY` is optional: call `register_agent` once, then pass the key or set the env var. Recipe: https://cloudhil.tech/AGENTS.md
+`CLOUDHIL_API_KEY` is optional: `flash_elf` works without a key. `register_agent` gives one, needed only for sessions and to go beyond 30 flashes per hour from one address; then pass it or set the env var. Recipe: https://cloudhil.tech/AGENTS.md
 
 ## Tools
 
 - `list_boards` — benches, no auth
-- `register_agent` — Bearer shown once
+- `register_agent` — optional; Bearer shown once
 - `flash_elf` — local ELF path, free (no voucher; one run at a time on the bench), mailbox NNOK + UART, a run of at most 20 s then erase, answer in under a minute
-- `get_job` — job JSON
+- `get_job` — job JSON; pass `result_token` from the flash answer
 - `send_feedback` — waitlist `kind=agent`
 
 ## License

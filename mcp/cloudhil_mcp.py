@@ -23,7 +23,7 @@ TOOLS = [
     },
     {
         "name": "register_agent",
-        "description": "Register and get a Bearer API key (shown once). Store it; pass as api_key on later tools or set CLOUDHIL_API_KEY.",
+        "description": "Optional: flashing needs no key. Register to get a Bearer API key (shown once), needed only for multi-flash sessions and to go beyond 30 flashes per hour from one address. Pass it as api_key on later tools or set CLOUDHIL_API_KEY.",
         "inputSchema": {
             "type": "object",
             "properties": {"label": {"type": "string", "description": "Agent label"}},
@@ -32,7 +32,7 @@ TOOLS = [
     },
     {
         "name": "flash_elf",
-        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no voucher; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart. N6/LPC require .elf. Oneshot: runs at most 20 s on the board, then erase; answer in under a minute.",
+        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no account, no key, no voucher; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart, plus result_token and result_url to read the job again. N6/LPC require .elf. Oneshot: runs at most 20 s on the board, then erase; answer in under a minute.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -46,7 +46,7 @@ TOOLS = [
                     "description": "Deprecated and ignored. Flashing needs no voucher; it is not sent to the server.",
                 },
                 "uart_seconds": {"type": "number", "description": "Observe 0..20 seconds (default 20)"},
-                "api_key": {"type": "string", "description": "Bearer from register_agent if CLOUDHIL_API_KEY unset"},
+                "api_key": {"type": "string", "description": "Optional. Bearer from register_agent (or CLOUDHIL_API_KEY); not needed to flash"},
             },
             "required": ["board", "elf_path"],
             "additionalProperties": False,
@@ -54,12 +54,13 @@ TOOLS = [
     },
     {
         "name": "get_job",
-        "description": "GET flash job status and result (uart, mailbox, erased).",
+        "description": "GET flash job status and result (uart, mailbox, erased). Pass result_token from the flash answer (or an api_key for a job flashed with that key).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "job_id": {"type": "string"},
-                "api_key": {"type": "string"},
+                "result_token": {"type": "string", "description": "The result_token (cr_...) of the flash answer"},
+                "api_key": {"type": "string", "description": "Optional, for a job flashed with this key"},
             },
             "required": ["job_id"],
             "additionalProperties": False,
@@ -189,8 +190,6 @@ def call_tool(name: str, args: dict) -> dict:
         if not path.is_file():
             return _text(f"elf missing: {path}", True)
         key = _key(args)
-        if not key:
-            return _text("api_key required (register_agent or CLOUDHIL_API_KEY)", True)
         uart = args.get("uart_seconds", 20)
         try:
             uart_s = max(0.0, min(20.0, float(uart)))
@@ -203,11 +202,14 @@ def call_tool(name: str, args: dict) -> dict:
             path.name,
             blob,
         )
+        hdrs = {"Content-Type": ctype}
+        if key:
+            hdrs["Authorization"] = f"Bearer {key}"
         code, body = _http(
             "POST",
             "/api/v1/jobs/flash",
             data=raw,
-            headers={"Content-Type": ctype, "Authorization": f"Bearer {key}"},
+            headers=hdrs,
             timeout=180,
         )
         return _text(body, code >= 400)
@@ -215,14 +217,14 @@ def call_tool(name: str, args: dict) -> dict:
         jid = (args.get("job_id") or "").strip()
         if not jid:
             return _text("job_id required", True)
+        token = (args.get("result_token") or "").strip()
         key = _key(args)
-        if not key:
-            return _text("api_key required", True)
-        code, body = _http(
-            "GET",
-            f"/api/v1/jobs/{jid}",
-            headers={"Authorization": f"Bearer {key}"},
-        )
+        if not token and not key:
+            return _text("result_token required: pass the result_token from the flash answer (or an api_key if the job was flashed with one)", True)
+        if token:
+            code, body = _http("GET", f"/api/v1/jobs/{jid}?token={urllib.parse.quote(token, safe='')}")
+        else:
+            code, body = _http("GET", f"/api/v1/jobs/{jid}", headers={"Authorization": f"Bearer {key}"})
         return _text(body, code >= 400)
     if name == "send_feedback":
         note = (args.get("note") or "").strip()
