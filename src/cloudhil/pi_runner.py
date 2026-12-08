@@ -45,8 +45,10 @@ def _uart_tty(serial: str) -> str | None:
     return None
 
 
-UART_MAX_S = 20.0
-UART_WAIT_MAX_S = 150.0
+UART_MAX_S = 600.0  # the longest run on a board (10 minutes)
+UART_WAIT_MAX_S = UART_MAX_S + 150.0
+UART_HEAD = 2000  # the first bytes of the serial output are always given back
+UART_TAIL = 2000  # and the last ones, when the output is longer than that
 STOP_RE = re.compile(r"^/tmp/cloudhil-[0-9a-f]{16}\.stop$")
 
 
@@ -88,6 +90,8 @@ class _UartCapture:
     def __init__(self, serial: str):
         self.dev = _uart_tty(serial)
         self.buf = b""
+        self.tail = b""  # the last bytes, kept apart once the output outgrows the head
+        self.total = 0
         self.error = ""
         self._fd = None
         if not self.dev:
@@ -118,7 +122,7 @@ class _UartCapture:
                 self.error = f"{type(exc).__name__}: {str(exc)[:120]}"
                 break
             if chunk:
-                self.buf += chunk
+                self._keep(chunk)
             elif last or time.time() >= deadline:
                 break
             else:
@@ -129,6 +133,17 @@ class _UartCapture:
             if time.time() >= deadline + 1.0:
                 break  # a firmware that never stops talking cannot hold the job
 
+    def _keep(self, chunk: bytes) -> None:
+        """Count every byte; keep the first UART_HEAD and the last UART_TAIL. A run of ten
+        minutes at 115200 baud is several megabytes: it is never held whole in memory."""
+        self.total += len(chunk)
+        room = UART_HEAD - len(self.buf)
+        if room > 0:
+            self.buf += chunk[:room]
+            chunk = chunk[room:]
+        if chunk:
+            self.tail = (self.tail + chunk)[-UART_TAIL:]
+
     def close(self) -> dict:
         if self._fd is not None:
             try:
@@ -138,9 +153,13 @@ class _UartCapture:
         self._fd = None
         out = {
             "device": bool(self.dev),
-            "bytes": len(self.buf),
-            "text": self.buf[:2000].decode("latin-1", "replace"),
+            "bytes": self.total,
+            "text": self.buf[:UART_HEAD].decode("latin-1", "replace"),
         }
+        if self.tail:
+            # Longer than the head: the end of the output is given too, where a long test prints its result.
+            out["tail"] = self.tail.decode("latin-1", "replace")
+            out["skipped_bytes"] = max(0, self.total - len(self.buf) - len(self.tail))
         if self.error:
             # The port exists but could not be read: say so instead of a silent 0 bytes.
             out["error"] = self.error
@@ -264,7 +283,7 @@ def _load_n6(elf_path: str, serial: str, uart_seconds: float = 0.8) -> dict:
         except Exception:
             pass
         _n6_watch_bsec(t)
-        run_s = min(20.0, max(0.05, float(uart_seconds)))
+        run_s = min(UART_MAX_S, max(0.05, float(uart_seconds)))
         cap = _UartCapture(serial)  # listening before the firmware starts
         t.resume()
         cap.pump(run_s)
@@ -304,7 +323,7 @@ def cmd_n6(args: argparse.Namespace) -> dict:
         _die("elf missing")
     result = _load_n6(args.elf, args.serial, args.uart_seconds)
     if "uart" not in result:
-        result["uart"] = _read_uart(args.serial, min(20.0, args.uart_seconds))
+        result["uart"] = _read_uart(args.serial, min(UART_MAX_S, args.uart_seconds))
     return result
 
 
@@ -484,7 +503,7 @@ def cmd_lpc_flash(args: argparse.Namespace) -> dict:
         except Exception:
             pass
         _zero_mailbox(t, LPC_MAILBOX)
-        run_s = min(20.0, max(0.05, float(args.uart_seconds)))
+        run_s = min(UART_MAX_S, max(0.05, float(args.uart_seconds)))
         cap = _UartCapture(args.serial)  # listening before the firmware starts
         t.resume()
         cap.pump(run_s)

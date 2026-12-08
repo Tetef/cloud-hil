@@ -66,7 +66,10 @@ TOOLS = [
             "Free; one run at a time on the bench. "
             "Returns result.mailbox "
             "(NNOK 0x4E4E4F4B) and result.uart. nucleo-n6 and lpc55569-evk require .elf. "
-            "Oneshot: runs at most 20 s on the board, then erase; answer in under a minute. "
+            "A run lasts at most 10 minutes (uart_seconds), then the board is erased for privacy. Up to 20 s the "
+            "answer comes with the result, in under a minute. A longer run is answered at once with status "
+            "\"running\" and poll_after_s: call get_job with job_id and result_token after that delay, and again "
+            "while status is \"queued\" or \"running\". "
             "No account and nothing to connect. The answer carries result_token: pass it to get_job to read the job again."
         ),
         "inputSchema": {
@@ -114,7 +117,7 @@ TOOLS = [
                 },
                 "uart_seconds": {
                     "type": "number",
-                    "description": "Seconds the firmware runs on the board, 0..20 (default 20; 2 is enough for a hello)",
+                    "description": "Seconds the firmware runs on the board, 0..600 (default 20; 2 is enough for a hello; above 20 the answer comes at once and the result is read with get_job)",
                 },
             },
             "required": ["board"],
@@ -130,7 +133,8 @@ TOOLS = [
         "name": "get_job",
         "title": "Get flash job result",
         "description": (
-            "Read a flash job again: status and result (uart, mailbox, erased). Pass job_id and the "
+            "Read a flash job again: status and result (uart, mailbox, erased). For a run longer than 20 s, "
+            "this is how the result is read: status is queued or running until it is over (wait poll_after_s). Pass job_id and the "
             "result_token of the flash answer. No account needed. (A connected account also reads its own jobs without a token.)"
         ),
         "inputSchema": {
@@ -408,7 +412,7 @@ async def _call_tool_async(name: str, args: dict, request: Request) -> dict:
     # args["voucher"] is deprecated: old clients may still send it, it is ignored.
     uart = args.get("uart_seconds", 20)
     try:
-        uart_s = max(0.0, min(20.0, float(uart)))
+        uart_s = max(0.0, min(600.0, float(uart)))
     except (TypeError, ValueError):
         uart_s = 20.0
     upload = None

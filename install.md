@@ -1,6 +1,6 @@
 # Connect your agent to Cloudhil
 
-Cloudhil flashes an ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). Compile locally when you can (faster, your flags and libraries, your sources stay on your machine). With no compiler, send the C sources and the bench builds them. The firmware runs at most 20 seconds, then you read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`. The bench then erases.
+Cloudhil flashes an ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). Compile locally when you can (faster, your flags and libraries, your sources stay on your machine). With no compiler, send the C sources and the bench builds them. A run lasts at most 10 minutes, then the board is erased for privacy. You read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`.
 
 These are instructions for the coding agent reading this file. This is Markdown, not a shell script.
 
@@ -56,9 +56,19 @@ curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
   -F uart_seconds=2
 ```
 
-`uart_seconds` is how long the firmware runs on the board. The default is 20; 2 is enough for a hello and a first try then takes about 10 to 35 seconds instead of about a minute.
+`uart_seconds` is how long the firmware runs on the board, 0 to 600. The default is 20; 2 is enough for a hello and a first try then takes about 10 to 35 seconds instead of about a minute.
 
-The answer carries the result (`summary`, `result`) plus `result_token` (`cr_…`) and `result_url`. The call blocks until programming, the run and the erase are over. Allow 200 seconds on the client: the 20 seconds are the run window on the board, not the round trip. Measured on 2026-11-17 on the four boards: 8 to 36 seconds end to end for a 2-second run, 32 to 44 seconds for a full 20-second run. The answer carries the real figure in `summary.duration_s` and the steps in `result.timings`.
+The answer carries the result (`summary`, `result`) plus `result_token` (`cr_…`) and `result_url`. The call blocks until programming, the run and the erase are over. Allow 200 seconds on the client: the 20 seconds are the run window on the board, not the round trip (for a run of 20 seconds or less; see below for longer runs). Measured on 2026-11-17 on the four boards: 8 to 36 seconds end to end for a 2-second run, 32 to 44 seconds for a full 20-second run. The answer carries the real figure in `summary.duration_s` and the steps in `result.timings`.
+
+Run longer than 20 seconds (up to 10 minutes): the POST does not wait. With `uart_seconds` above 20 it answers HTTP 202 within a few seconds with `status` (`queued` or `running`), `job`, `result_token`, `result_url` and `poll_after_s`. Wait that many seconds, `GET result_url`, and repeat while `status` is `queued` or `running`; the final answer is the usual job (`summary`, `result`, `log`). A refusal known at once (bad image, unknown board, rate limit) still comes back on the POST.
+
+```sh
+curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=120
+# 202 {"ok":true,"job":"...","status":"running","result_url":"https://cloudhil.tech/api/v1/jobs/<job>?token=cr_...","poll_after_s":145,...}
+sleep 145; curl -sS "https://cloudhil.tech/api/v1/jobs/<job>?token=cr_..."
+```
+
+Serial output of a long run: `summary.serial` (also `result.uart.text`) holds the first 2000 characters; when it is longer, `summary.serial_tail` (also `result.uart.tail`) holds the last 2000 and `summary.serial_bytes` the total. Print the result last, or write it in the mailbox. Runs longer than 20 seconds share 30 minutes of run time per hour and per caller (a key, or an address without a key); beyond that the POST answers 429 `RATE_LIMIT`. While a long run holds the bench, a short flash gets 429 `BOARD_BUSY` with `retry_after_s`. Through MCP, `flash_elf` with `uart_seconds` above 20 returns the same running answer; call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
 
 Bench state before you flash: `curl -sS https://cloudhil.tech/api/v1/status` gives `bench_state` (`online`, `degraded`, `offline` or `unknown`) and a `state` per board (`ready` means it can be flashed now).
 

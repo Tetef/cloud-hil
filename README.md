@@ -1,6 +1,6 @@
 # Cloudhil (Cloud HIL)
 
-Remote HIL for humans and agents. **Not a simulator.** Four real boards — STM32 Nucleo / Discovery and LPCXpresso. You compile **on your machine** (the better way), POST an ELF, read the JSON mailbox (NNOK) or UART, then the MCU is erased. The run lasts at most 20 s on the board; the result comes back in about 10 to 35 s for a 2 s run, under a minute for a 20 s run.
+Remote HIL for humans and agents. **Not a simulator.** Four real boards — STM32 Nucleo / Discovery and LPCXpresso. You compile **on your machine** (the better way), POST an ELF, read the JSON mailbox (NNOK) or UART. A run lasts at most 10 minutes, then the board is erased for privacy; the result comes back in about 10 to 35 s for a 2 s run, under a minute for a 20 s run.
 
 **Live:** https://cloudhil.tech  
 **House:** https://tinab.tech  
@@ -59,7 +59,8 @@ Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), 
 ## API
 
 `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` `uart_seconds=2` (no account, no key; the default is 20, and 2 is enough for a hello) → result plus `result_token` and `result_url`  
-Free; one run at a time on the bench (429 `BOARD_BUSY` if it is busy).
+Free; one run at a time on the bench (429 `BOARD_BUSY` if it is busy).  
+Longer runs (`uart_seconds` above 20, up to 600) answer 202 at once; read the job back with `result_url` after `poll_after_s` seconds.
 
 `GET /api/v1/jobs/{id}?token=<result_token>` (that is `result_url`) → `result.mailbox` and `result.uart`  
 Optional: `POST /api/v1/agents/register` → Bearer `ch_…`, needed only for `session` and to go beyond 30 flashes per hour from one address.  
@@ -78,7 +79,7 @@ PYTHONPATH=src python3 -m uvicorn cloudhil.app:app --host 127.0.0.1 --port 8090
 
 ## License
 
-MIT. One flash at a time, a run of at most 20 s, then erase.
+MIT. One flash at a time, a run of at most 10 minutes, then erase.
 
 ## About this repository
 

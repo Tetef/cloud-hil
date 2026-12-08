@@ -1,6 +1,8 @@
 document.querySelectorAll("[data-copy]").forEach(function (b) {
   b.onclick = function () {
-    var pre = b.closest(".code").querySelector("pre");
+    var box = b.closest(".code");
+    var all = box.querySelectorAll("pre");
+    var pre = all[+box.getAttribute("data-i") || 0] || all[0]; // the prompt on screen
     navigator.clipboard.writeText(pre.innerText).then(function () {
       b.textContent = b.getAttribute("data-done") || "Copied";
       setTimeout(function () {
@@ -8,6 +10,39 @@ document.querySelectorAll("[data-copy]").forEach(function (b) {
       }, 1500);
     });
   };
+});
+document.querySelectorAll("[data-slides]").forEach(function (box) {
+  // Prompts to swipe through. Scrolling is native (finger, trackpad, keyboard);
+  // this only keeps the counter and the dots in step, and drives the arrows.
+  var track = box.querySelector(".track");
+  var slides = track.querySelectorAll("pre");
+  var dots = box.querySelectorAll(".dots i");
+  var pos = box.querySelector("[data-pos]");
+  function index() {
+    var w = track.clientWidth || 1;
+    return Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / w)));
+  }
+  function show() {
+    var i = index();
+    box.setAttribute("data-i", i);
+    if (pos) pos.textContent = i + 1;
+    dots.forEach(function (d, n) {
+      d.className = n === i ? "on" : "";
+    });
+  }
+  function go(step) {
+    var i = (index() + step + slides.length) % slides.length;
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.scrollTo({ left: i * track.clientWidth, behavior: calm ? "auto" : "smooth" });
+  }
+  track.addEventListener("scroll", show, { passive: true });
+  box.querySelector("[data-prev]").onclick = function () {
+    go(-1);
+  };
+  box.querySelector("[data-next]").onclick = function () {
+    go(1);
+  };
+  show();
 });
 document.querySelectorAll(".aud button").forEach(function (b) {
   b.onclick = function () {

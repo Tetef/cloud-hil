@@ -488,6 +488,18 @@ def session_open_on_board(board: str) -> dict | None:
     return _session_row(row) if row else None
 
 
+def session_hold(sid: str, seconds: int) -> None:
+    """Keep an open session alive for at least `seconds` more (never shortens it)."""
+    with _lock:
+        c = _conn()
+        c.execute(
+            "UPDATE sessions SET expires=MAX(expires, ?) WHERE id=? AND status='open'",
+            (int(time.time()) + int(seconds), sid),
+        )
+        c.commit()
+        c.close()
+
+
 def session_touch(sid: str) -> None:
     with _lock:
         c = _conn()

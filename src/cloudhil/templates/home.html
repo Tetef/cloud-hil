@@ -22,15 +22,34 @@
       {% endif %}
       <div data-aud="humans">
         <p class="lead"><strong>{% if lang == 'fr' %}Le plus simple : demandez à votre agent d’utiliser cloudhil.tech.{% else %}The simplest way: ask your coding agent to use cloudhil.tech.{% endif %}</strong></p>
-        <div class="code" aria-label="{% if lang == 'fr' %}Consigne à copier{% else %}Prompt to copy{% endif %}">
-          <div class="bar"><i></i><i></i><i></i><span>{% if lang == 'fr' %}consigne{% else %}prompt{% endif %}</span>
+        {% if lang == 'fr' %}
+        {% set prompts = [
+          'Mesure le temps de calcul d’une FFT 1024 points d’une STM32F4 sur cloudhil.tech',
+          'Compare la vitesse de calcul en float et en double d’une STM32H7 sur cloudhil.tech',
+          'Vérifie une implémentation de CRC-32 contre des vecteurs connus, avec une STM32F429 sur cloudhil.tech',
+          'Compare un filtre FIR en virgule fixe et en virgule flottante avec une LPC55S69 sur cloudhil.tech',
+          'Donne le score CoreMark d’une STM32N6 sur cloudhil.tech',
+        ] %}
+        {% else %}
+        {% set prompts = [
+          'Measure the processing time of a 1024-point FFT on an STM32F4 on cloudhil.tech',
+          'Compare float and double arithmetic speed on an STM32H7 on cloudhil.tech',
+          'Verify a CRC-32 implementation against known test vectors on an STM32F429 on cloudhil.tech',
+          'Compare a fixed-point and a floating-point FIR filter with an LPC55S69 on cloudhil.tech',
+          'Get the CoreMark score of an STM32N6 on cloudhil.tech',
+        ] %}
+        {% endif %}
+        <div class="code prompts" data-slides aria-roledescription="carousel" aria-label="{% if lang == 'fr' %}Cinq consignes à copier, à faire défiler{% else %}Five prompts to copy, swipe to see the next{% endif %}">
+          <div class="bar"><i></i><i></i><i></i><span>{% if lang == 'fr' %}consigne{% else %}prompt{% endif %} <b data-pos>1</b>/{{ prompts | length }}</span>
+            <button type="button" data-prev aria-label="{% if lang == 'fr' %}Consigne précédente{% else %}Previous prompt{% endif %}">←</button>
+            <button type="button" data-next aria-label="{% if lang == 'fr' %}Consigne suivante{% else %}Next prompt{% endif %}">→</button>
             <button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button>
           </div>
-          <pre>{% if lang == 'fr' %}Teste ce firmware sur une vraie carte avec https://cloudhil.com{% else %}Test this firmware on a real board with https://cloudhil.com{% endif %}</pre>
-        </div>
-        <div class="cta">
-          <a class="btn btn-primary" href="{% if lang == 'fr' %}/fr{% endif %}/quickstart">{% if lang == 'fr' %}Premier flash en 5 min{% else %}First flash in 5 min{% endif %}</a>
-          <a class="btn btn-ghost" href="#hello">{% if lang == 'fr' %}Télécharger un ELF d’exemple{% else %}Download a sample ELF{% endif %}</a>
+          <div class="track" tabindex="0">
+            {% for p in prompts %}<pre>{{ p }}</pre>
+            {% endfor %}
+          </div>
+          <div class="dots" aria-hidden="true">{% for p in prompts %}<i{% if loop.first %} class="on"{% endif %}></i>{% endfor %}</div>
         </div>
       </div>
       <div data-aud="agents" hidden>
@@ -84,7 +103,7 @@
         <p>{% if lang == 'fr' %}Quatre cartes réelles sont branchées et joignables en HTTPS. Le premier essai part tout de suite, et le résultat revient en moins d’une minute. C’est gratuit : rien à acheter, rien à attendre. Vous évaluez une puce avant de l’acheter.{% else %}Four real boards are wired up and reachable over HTTPS. The first run starts right away, and the result is back in under a minute. It is free: nothing to buy, nothing to wait for. You evaluate a chip before you buy it.{% endif %}</p>
       </article>
     </div>
-    <p class="proof">{% if lang == 'fr' %}Notre propre essai du 8 décembre 2026 : une seule phrase donnée à un agent, « Mesure le temps de calcul d’une FFT 1024 points sur STM32N6 avec cloudhil.tech », et une mesure sur la vraie carte en trois essais, sans rien acheter. La limite : un essai dure au plus 20 secondes ; c’est fait pour un premier test ou une mesure, pas pour la mise au point d’un produit entier.{% else %}Our own test on 8 December 2026: one sentence given to an agent, “Measure the time of a 1024-point FFT on STM32N6 with cloudhil.tech”, and a measurement on the real board in three runs, with nothing bought. The limit: a run lasts at most 20 seconds; it is made for a first test or a measurement, not for bringing up a whole product.{% endif %}</p>
+    <p class="proof">{% if lang == 'fr' %}Notre propre essai du 8 décembre 2026 : une seule phrase donnée à un agent, « Mesure le temps de calcul d’une FFT 1024 points sur STM32N6 avec cloudhil.tech », et une mesure sur la vraie carte en trois essais, sans rien acheter.{% else %}Our own test on 8 December 2026: one sentence given to an agent, “Measure the time of a 1024-point FFT on STM32N6 with cloudhil.tech”, and a measurement on the real board in three runs, with nothing bought.{% endif %}</p>
   </div>
 </section>
 
@@ -92,12 +111,12 @@
   <div class="wrap">
     <div class="sec-head">
       <h2>{% if lang == 'fr' %}Quatre cartes réelles{% else %}Four real boards{% endif %}</h2>
-      <p class="lead">{% if lang == 'fr' %}Pas un modèle. Le binaire tourne sur le microcontrôleur, puis la carte est effacée.{% else %}Not a model. The binary runs on the microcontroller, then the board is erased.{% endif %}</p>
+      <p class="lead">{% if lang == 'fr' %}Pas un modèle. Le binaire tourne sur le microcontrôleur, puis la carte est effacée, par confidentialité.{% else %}Not a model. The binary runs on the microcontroller, then the board is erased for privacy.{% endif %}</p>
     </div>
     <div class="cards">
       {% for b in boards %}
       <article class="card">
-        <div class="board-fig"><img src="/static/boards/{{ b.id }}.svg" alt="{% if lang == 'fr' %}Illustration de la carte {{ b.name }}{% else %}Illustration of the {{ b.name }} board{% endif %}"></div>
+        <div class="board-fig"><img src="/static/boards/{{ b.id }}.svg?v=2" width="520" height="300" loading="lazy" alt="{% if lang == 'fr' %}Illustration de la carte {{ b.name }}{% else %}Illustration of the {{ b.name }} board{% endif %}"></div>
         <span class="tag">{{ b.mcu }}</span>
         <h3>{{ b.name }}</h3>
         <p>{{ b.id }}</p>
@@ -125,7 +144,7 @@
       </div>
       <div class="step">
         <h3>{% if lang == 'fr' %}Lire la sortie{% else %}Read the output{% endif %}</h3>
-        <p>{% if lang == 'fr' %}UART, ou mailbox NNOK (0x4E4E4F4B). L’essai dure au plus 20 secondes sur la carte, puis elle est effacée. Résultat en moins d’une minute.{% else %}UART, or the NNOK mailbox (0x4E4E4F4B). The run lasts at most 20 seconds on the board, then it is erased. Result in under a minute.{% endif %}</p>
+        <p>{% if lang == 'fr' %}UART, ou mailbox NNOK (0x4E4E4F4B). Puis la carte est effacée, par confidentialité. Résultat en moins d’une minute.{% else %}UART, or the NNOK mailbox (0x4E4E4F4B). Then the board is erased for privacy. Result in under a minute.{% endif %}</p>
       </div>
     </div>
   </div>
@@ -145,95 +164,43 @@
     </div>
   </div>
 </section>
-
-<section id="hello">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>{% if lang == 'fr' %}ELF d’exemple{% else %}Sample ELF{% endif %}</h2>
-      <p class="lead">{% if lang == 'fr' %}Un hello NNOK par carte. Le succès, c’est result.mailbox.ok.{% else %}One NNOK hello per board. Success is result.mailbox.ok.{% endif %}</p>
-    </div>
-    <div class="cards">
-      <a class="card" href="/hello/nucleo-n6.elf"><h3>nucleo-n6.elf</h3><span class="go">{% if lang == 'fr' %}Télécharger{% else %}Download{% endif %}</span></a>
-      <a class="card" href="/hello/disco-h7.elf"><h3>disco-h7.elf</h3><span class="go">{% if lang == 'fr' %}Télécharger{% else %}Download{% endif %}</span></a>
-      <a class="card" href="/hello/nucleo-f4.elf"><h3>nucleo-f4.elf</h3><span class="go">{% if lang == 'fr' %}Télécharger{% else %}Download{% endif %}</span></a>
-      <a class="card" href="/hello/lpc55569-evk.elf"><h3>lpc55569-evk.elf</h3><span class="go">{% if lang == 'fr' %}Télécharger{% else %}Download{% endif %}</span></a>
-    </div>
-  </div>
-</section>
-
 {% if lang == 'fr' %}
-{% set cmp_head = ['', 'Simulateur (Renode, Wokwi, QEMU)', 'Carte achetée', 'Cloudhil'] %}
-{% set cmp_rows = [
- ['Où tourne le code', 'Sur un modèle logiciel de la puce', 'Sur votre carte, à votre bureau', 'Sur une vraie carte, à distance'],
- ['Délai avant le premier essai', 'Quelques minutes', 'Jours ou semaines de livraison', 'Quelques minutes'],
- ['Périphériques et timings', 'Ceux que le modèle couvre', 'Réels', 'Réels'],
- ['Un agent IA peut le piloter seul', 'Oui', 'Non, il faut quelqu’un au banc', 'Oui : API HTTP et connecteur MCP'],
- ['Durée d’un essai', 'Illimitée', 'Illimitée', '20 secondes au plus'],
- ['Débogage pas à pas (GDB, SWD)', 'Oui', 'Oui', 'Non : sortie série et verdict seulement'],
- ['Coût', 'Gratuit ou abonnement', 'Prix de la carte et de la sonde', 'Gratuit ; une seule exécution à la fois sur le banc'],
-] %}
 {% set faq = [
  ['Qu’est-ce que Cloudhil ?', 'Cloudhil est un banc de test matériel à distance (hardware-in-the-loop). Vous compilez votre firmware chez vous (ou vous envoyez les sources C, que le banc compile), vous envoyez le fichier ELF ou BIN, il tourne sur une vraie carte STM32 ou LPC et vous lisez la sortie série et le verdict en moins d’une minute.'],
- ['Est-ce un simulateur ?', 'Non. Le firmware tourne sur le microcontrôleur réel, puis la carte est effacée. Renode, Wokwi et QEMU exécutent le code sur un modèle logiciel ; Cloudhil l’exécute sur le silicium.'],
- ['Quand préférer un simulateur ?', 'Pour des essais longs, du débogage pas à pas ou une intégration continue à gros volume. Cloudhil sert à confirmer sur du vrai matériel ce que le simulateur ne garantit pas : périphériques, horloges, FPU, performances DSP ou TinyML.'],
+ ['Est-ce un simulateur ?', 'Non. Le firmware tourne sur le microcontrôleur réel, puis la carte est effacée, par confidentialité. Renode, Wokwi et QEMU exécutent le code sur un modèle logiciel ; Cloudhil l’exécute sur le silicium.'],
+ ['Quand préférer un simulateur ?', 'Pour du débogage pas à pas ou une intégration continue à gros volume. Cloudhil sert à confirmer sur du vrai matériel ce que le simulateur ne garantit pas : périphériques, horloges, FPU, performances DSP ou TinyML.'],
  ['Quelles cartes sont disponibles ?', 'Quatre cartes d’évaluation STM32 et LPC, dont une NUCLEO-N657X0-Q (Cortex-M55) et une Nucleo-F429ZI (Cortex-M4). La liste et l’état de chaque banc sont affichés en direct sur cette page.'],
  ['Comment le banc est-il installé ?', 'Quatre cartes de développement sont branchées en USB, par leur sonde de débogage, à un Raspberry Pi. Ce Raspberry Pi est relié au serveur qui sert ce site. Quand vous envoyez un firmware, le serveur le vérifie, le transmet au Raspberry Pi, qui programme la carte, lit la sortie série et le résultat, puis efface la carte.'],
  ['Qui compile ?', 'Vous, ou votre agent, en local avec arm-none-eabi-gcc : c’est préférable (plus rapide, vous choisissez vos options, vos sources restent chez vous). Sans compilateur, envoyez les sources C et le banc les compile.'],
  ['Comment un agent IA utilise-t-il Cloudhil ?', 'Par le connecteur MCP https://cloudhil.com/mcp ou par l’API HTTP (POST /api/v1/jobs/flash). La recette complète est dans install.md, AGENTS.md et SKILL.md. Aucun humain n’est nécessaire au banc.'],
- ['Combien de temps dure un essai ?', 'Le firmware tourne au plus 20 secondes sur la carte. Le résultat revient en 10 à 35 secondes environ pour un essai de 2 secondes, et en moins d’une minute pour un essai complet de 20 secondes (mesuré le 17 novembre 2026 sur les quatre cartes : 8 à 36 s et 32 à 44 s). Ensuite la carte est arrêtée et effacée. C’est un essai court, pas une trempe longue.'],
+ ['En combien de temps le résultat revient-il ?', 'En 10 à 35 secondes environ pour un essai de 2 secondes, et en moins d’une minute pour un essai de 20 secondes (mesuré le 17 novembre 2026 sur les quatre cartes : 8 à 36 s et 32 à 44 s). Ensuite la carte est arrêtée et effacée, par confidentialité. Les conditions d’un essai sont dans les instructions d’utilisation (install.md).'],
  ['Combien ça coûte ?', 'Rien : c’est gratuit, sans paiement. Une seule exécution à la fois sur le banc, qui compte quatre vraies cartes. Un banc éteint répond 503 et n’est pas compté.'],
  ['Mon firmware est-il conservé ?', 'Non. La carte est effacée après chaque essai. N’envoyez pas de secrets dans un firmware ; les journaux ne gardent que des adresses IP et des e-mails hachés.'],
  ['Qu’est-ce qui est interdit ?', 'Programmer les option bytes, RDP, OTP ou les zones de configuration protégées ; ouvrir une session GDB, SWD ou SSH. Ces images sont refusées avec une erreur 400.'],
 ] %}
-{% set cmp_title = 'Simulateur, carte achetée ou Cloudhil' %}
-{% set cmp_lead = 'Un simulateur est rapide mais reste un modèle. Une carte achetée est réelle mais se fait attendre. Cloudhil donne une vraie carte en quelques minutes, pour un essai court.' %}
 {% else %}
-{% set cmp_head = ['', 'Simulator (Renode, Wokwi, QEMU)', 'Buying the board', 'Cloudhil'] %}
-{% set cmp_rows = [
- ['Where the code runs', 'On a software model of the chip', 'On your board, at your desk', 'On a real board, remotely'],
- ['Time to first run', 'Minutes', 'Days or weeks of shipping', 'Minutes'],
- ['Peripherals and timing', 'Whatever the model covers', 'Real', 'Real'],
- ['An AI agent can drive it alone', 'Yes', 'No, someone must be at the bench', 'Yes: HTTP API and MCP connector'],
- ['Run length', 'Unlimited', 'Unlimited', '20 seconds at most'],
- ['Step debugging (GDB, SWD)', 'Yes', 'Yes', 'No: serial output and verdict only'],
- ['Cost', 'Free or subscription', 'Price of board and probe', 'Free; one run at a time on the bench'],
-] %}
 {% set faq = [
  ['What is Cloudhil?', 'Cloudhil is a remote hardware-in-the-loop test bench. You compile your firmware locally (or send the C sources and the bench builds them), send the ELF or BIN file, it runs on a real STM32 or LPC board, and you read serial output and a pass/fail verdict in under a minute.'],
- ['Is this a simulator?', 'No. The firmware runs on the real microcontroller, then the board is erased. Renode, Wokwi and QEMU run code on a software model; Cloudhil runs it on silicon.'],
- ['When is a simulator the better choice?', 'For long runs, step debugging, or high-volume continuous integration. Cloudhil is for confirming on real hardware what a simulator cannot guarantee: peripherals, clocks, FPU, DSP or TinyML performance.'],
+ ['Is this a simulator?', 'No. The firmware runs on the real microcontroller, then the board is erased for privacy. Renode, Wokwi and QEMU run code on a software model; Cloudhil runs it on silicon.'],
+ ['When is a simulator the better choice?', 'For step debugging or high-volume continuous integration. Cloudhil is for confirming on real hardware what a simulator cannot guarantee: peripherals, clocks, FPU, DSP or TinyML performance.'],
  ['Which boards are available?', 'Four STM32 and LPC evaluation boards, including a NUCLEO-N657X0-Q (Cortex-M55) and a Nucleo-F429ZI (Cortex-M4). The list and the live state of each bench are shown on this page.'],
  ['How is the bench set up?', 'Four development boards are plugged over USB, through their debug probe, into a Raspberry Pi. That Raspberry Pi is linked to the server that serves this site. When you send a firmware, the server checks it and passes it to the Raspberry Pi, which programs the board, reads the serial output and the result, then erases the board.'],
  ['Who compiles?', 'You, or your agent, locally with arm-none-eabi-gcc: it is better (faster, you choose your flags, your sources stay with you). With no compiler, send the C sources and the bench builds them.'],
  ['How does an AI agent use Cloudhil?', 'Through the MCP connector at https://cloudhil.com/mcp or the HTTP API (POST /api/v1/jobs/flash). The full recipe is in install.md, AGENTS.md and SKILL.md. No human is needed at the bench.'],
- ['How long does a run last?', 'The run lasts at most 20 seconds on the board. The result comes back in about 10 to 35 seconds for a 2-second run and in under a minute for a full 20-second run (measured 2026-11-17 on the four boards: 8 to 36 s and 32 to 44 s). Then the board is halted and erased. It is a smoke test, not a long soak.'],
+ ['How fast does the result come back?', 'In about 10 to 35 seconds for a 2-second run and in under a minute for a 20-second run (measured 2026-11-17 on the four boards: 8 to 36 s and 32 to 44 s). Then the board is halted and erased for privacy. The conditions of a run are in the usage instructions (install.md).'],
  ['How much does it cost?', 'Nothing: it is free, with no payment. One run at a time on the bench, which has four real boards. A bench that is down returns 503 and is not counted.'],
  ['Is my firmware kept?', 'No. The board is erased after every run. Do not put secrets in firmware; logs keep only hashed IP addresses and hashed emails.'],
  ['What is not allowed?', 'Programming option bytes, RDP, OTP or protected configuration areas; opening a GDB, SWD or SSH session. Such images are rejected with a 400 error.'],
 ] %}
-{% set cmp_title = 'Simulator, bought board, or Cloudhil' %}
-{% set cmp_lead = 'A simulator is fast but still a model. A bought board is real but takes time to arrive. Cloudhil gives you a real board in minutes, for a short run.' %}
 {% endif %}
 {% set ns = namespace(items=[]) %}{% for q in faq %}{% set ns.items = ns.items + [{"@type":"Question","name":q[0],"acceptedAnswer":{"@type":"Answer","text":q[1]}}] %}{% endfor %}{% set faq_ld = ns.items %}
-<section id="compare">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>{{ cmp_title }}</h2>
-      <p class="lead">{{ cmp_lead }}</p>
-    </div>
-    <table class="spec cmp">
-      <thead><tr>{% for h in cmp_head %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for r in cmp_rows %}<tr><th scope="row">{{ r[0] }}</th><td data-l="{{ cmp_head[1] }}">{{ r[1] }}</td><td data-l="{{ cmp_head[2] }}">{{ r[2] }}</td><td data-l="{{ cmp_head[3] }}">{{ r[3] }}</td></tr>{% endfor %}</tbody>
-    </table>
-    {% if guide_no_board %}<p class="lead" style="margin-top:var(--s-4)"><a href="{% if lang == 'fr' %}/fr{% endif %}{{ guide_no_board }}">{% if lang == 'fr' %}Renode, QEMU, Wokwi, LabWired ou vraie carte : le guide détaillé →{% else %}Renode, QEMU, Wokwi, LabWired or a real board: the detailed guide →{% endif %}</a></p>{% endif %}
-  </div>
-</section>
 
 <section id="faq" class="faq">
   <div class="wrap">
     <div class="sec-head"><h2>FAQ</h2></div>
     {% for q in faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>
     {% endfor %}
+    {% if guide_no_board %}<p class="lead" style="margin-top:var(--s-5)"><a href="{% if lang == 'fr' %}/fr{% endif %}{{ guide_no_board }}">{% if lang == 'fr' %}Renode, QEMU, Wokwi, LabWired ou vraie carte : le guide détaillé →{% else %}Renode, QEMU, Wokwi, LabWired or a real board: the detailed guide →{% endif %}</a></p>{% endif %}
   </div>
 </section>
 <script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[

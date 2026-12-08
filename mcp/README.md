@@ -43,7 +43,7 @@ The stdio file is also served at https://cloudhil.tech/mcp/cloudhil_mcp.py (Pyth
 
 - `list_boards` — benches, no auth
 - `register_agent` — optional; Bearer shown once
-- `flash_elf` — local ELF path, free (one run at a time on the bench), mailbox NNOK + UART, a run of at most 20 s then erase, answer in under a minute
+- `flash_elf` — local ELF path, free (one run at a time on the bench), mailbox NNOK + UART, a run of at most 10 minutes then erase; a run up to 20 s answers in under a minute, a longer one answers at once with `status` `running`, then read it with `get_job`
 - `get_job` — job JSON; pass `result_token` from the flash answer
 - `send_feedback` — optional; waitlist `kind=agent`
 

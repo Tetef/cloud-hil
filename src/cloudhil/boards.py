@@ -49,7 +49,7 @@ BOARDS: dict[str, dict] = {
         "flashable": True,
         "returns": ["mailbox", "uart"],
         "mailbox_base": "0x341c0000",
-        "note": "AXISRAM only. Vectors 0x34180400, mailbox 0x341C0000. ELF scan, run of at most 20 s, then halt.",
+        "note": "AXISRAM only. Vectors 0x34180400, mailbox 0x341C0000. ELF scan, run of at most 10 minutes, then halt.",
     },
     "disco-h7": {
         "id": "disco-h7",

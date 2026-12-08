@@ -32,7 +32,7 @@ TOOLS = [
     },
     {
         "name": "flash_elf",
-        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no account, no key; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart, plus result_token and result_url to read the job again. N6/LPC require .elf. Oneshot: runs at most 20 s on the board, then erase; answer in under a minute.",
+        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no account, no key; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart, plus result_token and result_url to read the job again. N6/LPC require .elf. Oneshot: a run lasts at most 10 minutes, then the board is erased for privacy. Up to 20 s the answer comes in under a minute; above 20 s the answer is immediate with status running, then call get_job with job_id and result_token until status is ok or error.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -45,7 +45,7 @@ TOOLS = [
                     "type": "string",
                     "description": "Deprecated and ignored; it is not sent to the server.",
                 },
-                "uart_seconds": {"type": "number", "description": "Observe 0..20 seconds (default 20)"},
+                "uart_seconds": {"type": "number", "description": "Run the firmware 0..600 seconds (default 20); above 20 the answer is immediate, read it with get_job"},
                 "api_key": {"type": "string", "description": "Optional. Bearer from register_agent (or CLOUDHIL_API_KEY); not needed to flash"},
             },
             "required": ["board", "elf_path"],
@@ -192,7 +192,7 @@ def call_tool(name: str, args: dict) -> dict:
         key = _key(args)
         uart = args.get("uart_seconds", 20)
         try:
-            uart_s = max(0.0, min(20.0, float(uart)))
+            uart_s = max(0.0, min(600.0, float(uart)))
         except (TypeError, ValueError):
             uart_s = 20.0
         blob = path.read_bytes()
