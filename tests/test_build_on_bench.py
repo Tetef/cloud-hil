@@ -348,3 +348,35 @@ def test_the_bench_command_line_is_one_the_runner_accepts():
     answer = json.loads(r.stdout.decode().strip().splitlines()[-1])
     # this machine has no toolchain in the runner's home: the runner says so, in its own words
     assert answer["ok"] is False and answer["stage"] in ("toolchain", "sandbox")
+
+
+def test_a_build_that_never_ends_is_killed_and_leaves_nothing_behind(monkeypatch):
+    """The wall-clock limit: the compiler is killed, the answer says so, the sources are gone."""
+    import argparse
+    import sys
+    import time
+
+    seen = {}
+
+    def fake_run(cmd, *args, **kwargs):
+        seen["input"] = kwargs["input"]
+        return sp.CompletedProcess(cmd, 0, b"", b"")
+
+    with patch("cloudhil.app.subprocess.run", side_effect=fake_run):
+        appmod._pi_build("0123456789abcdef", "nucleo-f4", "-Os", {"main.c": b"int main(void){return 0;}"})
+
+    class Stdin:
+        buffer = io.BytesIO(seen["input"])
+
+    monkeypatch.setattr(sys, "stdin", Stdin)
+    monkeypatch.setattr(pi_runner, "_toolchain_state", lambda: {"state": "ready"})
+    monkeypatch.setattr(pi_runner.shutil if hasattr(pi_runner, "shutil") else shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(pi_runner, "sandbox_command", lambda workdir, toolchain, inner: ["/bin/sh", "-c", "sleep 30 & sleep 30"])
+    monkeypatch.setattr(pi_runner, "BUILD_SECONDS", 1)
+    started = time.monotonic()
+    answer = pi_runner.cmd_build(argparse.Namespace(id="0123456789abcdef", board="nucleo-f4", opt="-Os"))
+    assert time.monotonic() - started < 10
+    assert answer["ok"] is False and answer["stage"] == "compile"
+    assert answer["error"] == "the build took more than 1 s"
+    assert "elf_base64" not in answer
+    assert not Path("/tmp/cloudhil-build-0123456789abcdef").exists()
