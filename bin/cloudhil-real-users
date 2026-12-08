@@ -11,6 +11,7 @@ Read-only. Week = Monday 00:00 to Sunday 23:59, Europe/Paris.
 Source: the database opened read-only when this user may read it, otherwise
 the running service on the loopback interface (same rows, GET only).
 Exclusions: config/usage-exclusions.toml (+ config/usage-exclusions.local.toml).
+Invited keys counted from anywhere: config/usage-includes.local.toml ([[include]] blocks).
 """
 from __future__ import annotations
 
@@ -122,6 +123,9 @@ def main() -> int:
         print("Counted:")
         for u in rep["users"]:
             print(f"  {u['identity']:<20} {u['flashes']:>3} flash(es)  {', '.join(u['boards'])}")
+    if rep.get("users_counted_by_include"):
+        print(f"Of these, {rep['users_counted_by_include']} counted through an [[include]] entry"
+              " (invited by the owner; their address is not looked at).")
     if rep["excluded"]:
         print("Excluded:")
         for e in rep["excluded"]:

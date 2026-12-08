@@ -31,3 +31,11 @@ reason = "VPS: our bots and internal tests"
 # reason = "voucher we bought ourselves"
 #
 # Fingerprint of a value without storing it:  bin/cloudhil-real-users --fingerprint
+#
+# The opposite: a key that counts even from an excluded address (someone invited by the
+# owner who uses the service from a place excluded as a whole). An excluded key still
+# wins. These blocks go in config/usage-includes.local.toml, which is never committed:
+#
+# [[include]]
+# key = "1a2b3c4d"             # start of the key fingerprint shown by the report, 8 characters or more
+# reason = "invited by the owner, 2026-12-08"

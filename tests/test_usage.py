@@ -114,6 +114,43 @@ def test_key_and_voucher_exclusions_from_an_editable_file(tmp_path):
     assert any("10.0.0.0/8" in s for s in usage.load_exclusions([extra])["skipped"])
 
 
+def test_an_invited_key_counts_from_an_excluded_address(tmp_path):
+    office = "203.0.113.40"
+    _line("o1", key="a" * 64, ip=office)             # the owner, from the excluded place
+    _line("c1", key="c" * 64, ip=office)             # an invited colleague, same place
+    _line("c2", key="c" * 64, ip=office)
+    _line("d1", key="d" * 64, ip="10.1.2.3")         # invited too, from a private network
+    _line("x1", key="e" * 64, ip=office)             # a key both invited and excluded
+    local = tmp_path / "local.toml"
+    local.write_text(f'[[exclude]]\nip = "{office}"\nreason = "office"\n[[exclude]]\nkey = "eeeeeeee"\nreason = "own key"\n')
+    invited = tmp_path / "includes.toml"
+    invited.write_text(
+        '[[include]]\nkey = "cccccccc"\nreason = "invited"\n'
+        '[[include]]\nkey = "dddddddd"\nreason = "invited"\n'
+        '[[include]]\nkey = "eeeeeeee"\nreason = "invited"\n'
+        '[[include]]\nkey = "a"\nreason = "too short: would let everyone in"\n'
+    )
+    before = _report(files=[usage.EXCLUSIONS, local])
+    assert before["outside_users"] == 0 and before["users_counted_by_include"] == 0
+    rep = _report(files=[usage.EXCLUSIONS, local, invited])
+    assert rep["outside_users"] == 2 and rep["counted_flashes"] == 3
+    assert rep["users_counted_by_include"] == 2
+    assert sorted(u["identity"] for u in rep["users"]) == ["key:cccccccc", "key:dddddddd"]
+    assert sorted(e["reason"] for e in rep["excluded"]) == ["ip: office", "key: own key"]   # the owner, and the excluded key
+    excl = usage.load_exclusions([usage.EXCLUSIONS, local, invited])
+    assert len(excl["includes"]) == 3
+    assert any("shorter than 8" in s for s in excl["skipped"])
+
+
+def test_the_invited_list_is_a_local_file_that_is_never_committed():
+    assert usage.INCLUSIONS_LOCAL.name == "usage-includes.local.toml"
+    assert "config/usage-includes.local.toml" in (REPO / ".gitignore").read_text(encoding="utf-8")
+    assert "[[include]]" not in "".join(
+        line for line in (REPO / "config" / "usage-exclusions.toml").read_text(encoding="utf-8").splitlines(True)
+        if not line.lstrip().startswith("#")
+    )
+
+
 def test_other_weeks_do_not_leak_in():
     _, start, _ = usage.week_bounds("2026-W46")
     _line("old", key="a" * 64, ts=start + 3600)

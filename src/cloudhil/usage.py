@@ -19,6 +19,10 @@ PARIS = ZoneInfo("Europe/Paris")
 REPO = Path(__file__).resolve().parent.parent.parent
 EXCLUSIONS = REPO / "config" / "usage-exclusions.toml"
 EXCLUSIONS_LOCAL = REPO / "config" / "usage-exclusions.local.toml"
+# Keys counted even from a listed address (people invited by the owner who use the
+# service from a place that is excluded as a whole). Never committed.
+INCLUSIONS_LOCAL = REPO / "config" / "usage-includes.local.toml"
+_MIN_INCLUDE = 8      # an include must name a key precisely: no empty or one-letter prefix
 # CIDRs larger than this are matched by scope only (hashes cannot be enumerated).
 _MAX_ENUM = 65536
 # Longest period one totals call may cover.
@@ -169,9 +173,10 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
     """Merge the committed list and the optional local (gitignored) one."""
     scopes: set[str] = set()
     entries: list[dict] = []
+    included: list[dict] = []
     files: list[str] = []
     unreadable: list[str] = []
-    for path in paths or [EXCLUSIONS, EXCLUSIONS_LOCAL]:
+    for path in paths or [EXCLUSIONS, EXCLUSIONS_LOCAL, INCLUSIONS_LOCAL]:
         try:
             if not path.is_file():
                 continue
@@ -186,6 +191,9 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
         for item in data.get("exclude", []):
             if isinstance(item, dict):
                 entries.append(item)
+        for item in data.get("include", []):
+            if isinstance(item, dict):
+                included.append(item)
     ip_hashes: dict[str, str] = {}
     keys: list[tuple[str, str]] = []
     vouchers: list[tuple[str, str]] = []
@@ -209,6 +217,13 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
             keys.append((str(item["key"]).strip(), reason))
         if "voucher" in item:
             vouchers.append((str(item["voucher"]).strip().lower(), reason))
+    includes: list[tuple[str, str]] = []
+    for item in included:
+        value = str(item.get("key") or "").strip()
+        if len(value) < _MIN_INCLUDE:
+            skipped.append(f"include ignored: key {value!r} is shorter than {_MIN_INCLUDE} characters")
+            continue
+        includes.append((value, str(item.get("reason") or "listed")))
     return {
         "files": files,
         "unreadable": unreadable,
@@ -216,18 +231,39 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
         "ip_hashes": ip_hashes,
         "keys": keys,
         "vouchers": vouchers,
+        "includes": includes,
         "skipped": skipped,
     }
 
 
+def _key_matches(row: dict, value: str) -> bool:
+    """`value` is the public prefix of an API key, or the start of its fingerprint."""
+    return bool(value) and (row["key_prefix"].startswith(value) or row["key"].startswith(value.lower()))
+
+
+def why_included(row: dict, excl: dict) -> str | None:
+    """A listed key is counted wherever it flashes from: its address is not looked at."""
+    for value, reason in excl.get("includes", []):
+        if _key_matches(row, value):
+            return reason
+    return None
+
+
 def why_excluded(row: dict, excl: dict) -> str | None:
-    """A flash is excluded when its key, its voucher or its address is listed."""
+    """A flash is excluded when its key, its voucher or its address is listed.
+
+    An excluded key or voucher always wins. A key listed under ``[[include]]`` is
+    then counted even when its address or its network is excluded: that is how
+    someone invited by the owner counts from a place excluded as a whole.
+    """
     for value, reason in excl["keys"]:
-        if value and (row["key_prefix"].startswith(value) or row["key"].startswith(value.lower())):
+        if _key_matches(row, value):
             return f"key: {reason}"
     for value, reason in excl["vouchers"]:
         if value and row["voucher"].startswith(value):
             return f"voucher: {reason}"
+    if why_included(row, excl):
+        return None
     if row["ip"] in excl["ip_hashes"]:
         return f"ip: {excl['ip_hashes'][row['ip']]}"
     if row["scope"] in excl["scopes"]:
@@ -252,6 +288,7 @@ def report(rows: list[dict], excl: dict) -> dict:
     failed = 0
     ok_total = 0
     legacy = 0
+    by_include: set[str] = set()
     for row in rows:
         if not row["ok"]:
             failed += 1
@@ -264,6 +301,8 @@ def report(rows: list[dict], excl: dict) -> dict:
             continue
         if row["source"] != "flash_log":
             legacy += 1
+        if why_included(row, excl):
+            by_include.add(ident)
         u = users.setdefault(ident, {"identity": ident, "flashes": 0, "boards": set()})
         u["flashes"] += 1
         u["boards"].add(row["board"])
@@ -281,6 +320,7 @@ def report(rows: list[dict], excl: dict) -> dict:
             for (ident, reason), n in sorted(excluded.items())
         ],
         "counted_without_address_check": legacy,
+        "users_counted_by_include": len(by_include),
     }
 
 
@@ -324,4 +364,5 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
         "exclusion_files": [Path(f).name for f in excl["files"]],
         "exclusion_files_unreadable": [Path(f).name for f in excl.get("unreadable", [])],
         "exclusion_entries": len(excl["ip_hashes"]) + len(excl["keys"]) + len(excl["vouchers"]),
+        "include_entries": len(excl.get("includes", [])),
     }

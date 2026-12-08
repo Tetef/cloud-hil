@@ -27,4 +27,5 @@ bin/mcp-publisher
 
 # Private exclusions for the weekly user count (home addresses, own keys).
 config/usage-exclusions.local.toml
+config/usage-includes.local.toml
 *.bak-*

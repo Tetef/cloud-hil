@@ -116,6 +116,28 @@ Write those words from `main` (packed struct at `0x341C0000`). `size` / `nm` hel
 
 Do **not** flash `n6-nn/nn.elf` as proof of a new network. Compile this hello (or your own net) with the line above.
 
+## Timing a function on nucleo-n6
+
+Use the DWT cycle counter. It needs no unlock on this board:
+
+```
+#define DEMCR    (*(volatile uint32_t *)0xE000EDFCu)
+#define DWT_CTRL (*(volatile uint32_t *)0xE0001000u)
+#define DWT_CYC  (*(volatile uint32_t *)0xE0001004u)
+
+DEMCR |= 1u << 24;            /* TRCENA */
+DWT_CTRL |= 1u;               /* CYCCNTENA */
+uint32_t t0 = DWT_CYC;
+work();
+uint32_t cycles = DWT_CYC - t0;
+```
+
+- **Return the number in the mailbox**: cycles in `out[0]`; a check value (a size, a result) in `out[1..3]`. Four 32-bit words is all a job returns besides serial text.
+- **Clock**: on the bench the board runs at its reset clock, about **64 MHz**. Measured on 2026-12-08: a free-running cycle counter read 127,543,021 after a 2.0 s run (job `a5d4c0109e504734`). The run window is not exact to the millisecond, so treat a time in milliseconds as good to about 5 to 10 %, and report the cycles too.
+- **Caches** are off after reset. They change the result a lot: say which state you measured.
+- **Reference** (one outside-style run, 2026-12-08): a 1024-point complex FFT in float32, radix 2, own C code, `-O2`, took 2,328,224 cycles with caches off (job `91f33fc87c684c16`) and 1,391,842 cycles with the instruction cache on (job `434f358d401a823c`).
+- Checked on `nucleo-n6` only. On `nucleo-f4` and `disco-h7` your code runs unprivileged behind the MPU trampoline; this recipe has not been tried there.
+
 ## Hello (compile locally)
 
 Same `hello.c` for all four (`hello/` in the repo). N6: use the **nucleo-n6 build recipe** above (hard-float, RAM `0x341C0000`, `_estack` at top). Do not POST `n6-nn/nn.elf`.

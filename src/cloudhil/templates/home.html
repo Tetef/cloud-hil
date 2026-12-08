@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{% if lang == 'fr' %}Cloudhil — testez votre firmware sur une vraie carte{% else %}Cloudhil — test your firmware on a real board{% endif %}{% endblock %}
-{% block description %}{% if lang == 'fr' %}Compilez chez vous, envoyez l’ELF : il tourne sur une STM32 ou une LPC réelle. Sortie série en moins d’une minute. Pas un simulateur.{% else %}Compile locally, send the ELF: it runs on a real STM32 or LPC. Serial output in under a minute. Not a simulator.{% endif %}{% endblock %}
+{% block title %}{% if lang == 'fr' %}Cloudhil — votre agent code en minutes, n’attendez pas la carte{% else %}Cloudhil — your agent codes in minutes, don’t wait for the board{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Un agent écrit un firmware en quelques minutes ; la carte de développement met des jours à arriver. Cloudhil fait tourner votre ELF sur une STM32 ou une LPC réelle, tout de suite. Sortie série en moins d’une minute. Pas un simulateur.{% else %}An agent writes firmware in minutes; the dev board takes days to arrive. Cloudhil runs your ELF on a real STM32 or LPC right now. Serial output in under a minute. Not a simulator.{% endif %}{% endblock %}
 {% block ogtitle %}{{ self.title() }}{% endblock %}
 {% block ogdesc %}{{ self.description() }}{% endblock %}
 {% block body %}
@@ -13,12 +13,12 @@
       </div>
       {% if lang == 'fr' %}
       <p class="eyebrow">HIL dans le cloud · Pas un simulateur</p>
-      <h1>Testez votre firmware sur une vraie carte, depuis votre agent</h1>
-      <p class="lead">Compilez chez vous, envoyez l’ELF : il tourne sur une STM32 ou une LPC réelle et vous recevez la sortie série en moins d’une minute.</p>
+      <h1>Votre agent code en quelques minutes. N’attendez pas la carte pendant des jours.</h1>
+      <p class="lead">Avec l’IA, écrire un firmware ne prend presque plus rien. Le goulot d’étranglement, c’est la carte : il faut l’acheter et attendre sa livraison. Cloudhil donne à votre agent quatre vraies cartes, tout de suite : compilez chez vous, envoyez l’ELF, lisez la sortie série en moins d’une minute.</p>
       {% else %}
       <p class="eyebrow">HIL in the cloud · Not a simulator</p>
-      <h1>Test your firmware on a real board, from your agent</h1>
-      <p class="lead">Compile locally, send the ELF: it runs on a real STM32 or LPC and you get the serial output in under a minute.</p>
+      <h1>Your agent codes in minutes. Don’t wait days for the board.</h1>
+      <p class="lead">With AI, writing firmware costs next to nothing. The bottleneck is now the board: it has to be bought, then shipped. Cloudhil gives your agent four real boards right now: compile locally, send the ELF, read the serial output in under a minute.</p>
       {% endif %}
       <div data-aud="humans">
         <p class="lead"><strong>{% if lang == 'fr' %}Le plus simple : demandez à votre agent d’utiliser cloudhil.tech.{% else %}The simplest way: ask your coding agent to use cloudhil.tech.{% endif %}</strong></p>
@@ -58,6 +58,33 @@
 <span class="c"># Puis : « flashe nucleo-f4.elf et lis l’UART »</span>{% else %}claude mcp add --transport http cloudhil https://cloudhil.com/mcp
 <span class="c"># Then: “flash nucleo-f4.elf and read the UART”</span>{% endif %}</pre>
     </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>{% if lang == 'fr' %}Le goulot d’étranglement a changé de place{% else %}The bottleneck has moved{% endif %}</h2>
+      <p class="lead">{% if lang == 'fr' %}De l’ingénieur à la carte.{% else %}From the engineer to the board.{% endif %}</p>
+    </div>
+    <div class="cards c3">
+      <article class="card">
+        <span class="tag">{% if lang == 'fr' %}Avant{% else %}Before{% endif %}</span>
+        <h3>{% if lang == 'fr' %}Le temps de l’ingénieur{% else %}The engineer’s time{% endif %}</h3>
+        <p>{% if lang == 'fr' %}Une carte de développement coûtait quelques dizaines de dollars. La programmer demandait des jours ou des semaines d’un ingénieur embarqué. On attendait le code, pas la carte.{% else %}A dev board cost a few tens of dollars. Programming it took days or weeks of an embedded engineer. You waited for the code, not for the board.{% endif %}</p>
+      </article>
+      <article class="card">
+        <span class="tag">{% if lang == 'fr' %}Aujourd’hui{% else %}Today{% endif %}</span>
+        <h3>{% if lang == 'fr' %}La carte{% else %}The board{% endif %}</h3>
+        <p>{% if lang == 'fr' %}Un agent écrit et compile ce firmware en quelques minutes, pour presque rien. La carte coûte toujours autant, et il faut toujours la commander et attendre sa livraison. L’agent a fini ; il n’a rien sur quoi faire tourner son code.{% else %}An agent writes and builds that firmware in minutes, for next to nothing. The board costs the same as before, and still has to be ordered and shipped. The agent is done; it has nothing to run its code on.{% endif %}</p>
+      </article>
+      <article class="card">
+        <span class="tag">Cloudhil</span>
+        <h3>{% if lang == 'fr' %}La carte est déjà là{% else %}The board is already there{% endif %}</h3>
+        <p>{% if lang == 'fr' %}Quatre cartes réelles sont branchées et joignables en HTTPS. Le premier essai part tout de suite, et le résultat revient en moins d’une minute. Vous évaluez une puce avant de l’acheter.{% else %}Four real boards are wired up and reachable over HTTPS. The first run starts right away, and the result is back in under a minute. You evaluate a chip before you buy it.{% endif %}</p>
+      </article>
+    </div>
+    <p class="proof">{% if lang == 'fr' %}Notre propre essai du 8 décembre 2026 : une seule phrase donnée à un agent, « Mesure le temps de calcul d’une FFT 1024 points sur STM32N6 avec cloudhil.tech », et une mesure sur la vraie carte en trois essais, sans rien acheter. La limite : un essai dure au plus 20 secondes ; c’est fait pour un premier test ou une mesure, pas pour la mise au point d’un produit entier.{% else %}Our own test on 8 December 2026: one sentence given to an agent, “Measure the time of a 1024-point FFT on STM32N6 with cloudhil.tech”, and a measurement on the real board in three runs, with nothing bought. The limit: a run lasts at most 20 seconds; it is made for a first test or a measurement, not for bringing up a whole product.{% endif %}</p>
   </div>
 </section>
 
