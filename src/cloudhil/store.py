@@ -358,6 +358,27 @@ def flash_log(
         c.close()
 
 
+def bench_events(limit: int = 40) -> list[dict]:
+    """The last recorded changes of the bench (host up/down, a debug probe gone or back), newest first."""
+    with _lock:
+        c = _conn()
+        try:
+            rows = c.execute(
+                "SELECT ts, meta FROM events WHERE kind='bench' ORDER BY ts DESC, rowid DESC LIMIT ?",
+                (max(1, min(int(limit), 500)),),
+            ).fetchall()
+        finally:
+            c.close()
+    out = []
+    for r in rows:
+        try:
+            meta = json.loads(r["meta"] or "{}")
+        except (TypeError, ValueError):
+            meta = {}
+        out.append({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(r["ts"]))), **meta})
+    return out
+
+
 def usage_ledger(start: int, end: int) -> dict:
     """Read-only view for bin/cloudhil-real-users."""
     from cloudhil import usage

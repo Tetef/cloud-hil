@@ -99,13 +99,13 @@ def test_distinct_outside_users_and_exclusions():
 
 
 def test_key_and_voucher_exclusions_from_an_editable_file(tmp_path):
-    _line("a1", key="a" * 64, voucher="pwpv_ours")
-    _line("b1", key="b" * 64, voucher="pwpv_theirs")
-    _line("c1", key="c" * 64, voucher="pwpv_other")
+    _line("a1", key="a" * 64, voucher="oldv_ours")
+    _line("b1", key="b" * 64, voucher="oldv_theirs")
+    _line("c1", key="c" * 64, voucher="oldv_other")
     extra = tmp_path / "local.toml"
     extra.write_text(
         '[[exclude]]\nkey = "aaaaaaaa"\nreason = "test key"\n'
-        f'[[exclude]]\nvoucher = "{usage.fingerprint("pwpv_theirs")[:10]}"\nreason = "own voucher"\n'
+        f'[[exclude]]\nvoucher = "{usage.fingerprint("oldv_theirs")[:10]}"\nreason = "own voucher"\n'
         '[[exclude]]\nip = "10.0.0.0/8"\nreason = "too big to hash"\n'
     )
     rep = _report(files=[usage.EXCLUSIONS, extra])
@@ -229,7 +229,7 @@ def test_ledger_route_is_loopback_only():
 
 
 def test_a_flash_writes_one_line_without_secret_or_address():
-    token = "pwpv_UsageTestDoNotLog77"
+    token = "oldv_UsageTestDoNotLog77"
 
     def _blocked(cmd, *a, **k):  # no SSH, no scp: the copy to the bench fails
         return subprocess.CompletedProcess(cmd, 1, "", "blocked")

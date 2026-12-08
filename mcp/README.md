@@ -1,6 +1,6 @@
 # cloudhil-mcp
 
-MCP stdio server for [Cloudhil](https://cloudhil.tech): flash a **pre-built** STM32 / LPC ELF on real boards (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). Cloudhil **never compiles**.
+MCP stdio server for [Cloudhil](https://cloudhil.tech): flash an STM32 / LPC ELF on real boards (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). This stdio server sends a local ELF: compile it on your machine. The remote server below can also build C sources on the bench (`sources` argument of `flash_elf`), for a machine with no compiler.
 
 <!-- mcp-name: io.github.Tetef/cloudhil -->
 
@@ -16,7 +16,7 @@ Or without installing globally:
 uvx cloudhil-mcp
 ```
 
-Remote Streamable HTTP (Claude custom connector / directory): https://cloudhil.tech/mcp
+Remote Streamable HTTP (Claude custom connector / directory): https://cloudhil.tech/mcp . Its four tools (`list_boards`, `flash_elf`, `get_job`, `send_feedback`) work without connecting: no account, no key, no OAuth. `flash_elf` answers with the result plus `result_token` and `result_url`; `get_job` takes `job_id` and `result_token`. Connecting (OAuth) is optional: it lifts the cap of 30 flashes per hour per address, and lets `get_job` read the jobs of that account without a token.
 
 Agent self-onboard: https://cloudhil.tech/install.md — first flash: https://cloudhil.tech/quickstart
 
@@ -43,9 +43,9 @@ The stdio file is also served at https://cloudhil.tech/mcp/cloudhil_mcp.py (Pyth
 
 - `list_boards` — benches, no auth
 - `register_agent` — optional; Bearer shown once
-- `flash_elf` — local ELF path, free (no voucher; one run at a time on the bench), mailbox NNOK + UART, a run of at most 20 s then erase, answer in under a minute
+- `flash_elf` — local ELF path, free (one run at a time on the bench), mailbox NNOK + UART, a run of at most 20 s then erase, answer in under a minute
 - `get_job` — job JSON; pass `result_token` from the flash answer
-- `send_feedback` — waitlist `kind=agent`
+- `send_feedback` — optional; waitlist `kind=agent`
 
 ## License
 

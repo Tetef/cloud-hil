@@ -1,4 +1,4 @@
-/* Cloudhil agent hello. Compile locally (never on the Pi).
+/* Cloudhil agent hello. Compiled locally or on the bench host, with the lines of /AGENTS.md.
  * Mailbox (pi_runner): out[4] @ base+0, pass @+0x10, fail @+0x14, magic @+0x18 NNOK.
  * Serial: two lines at 115200 8N1 on the probe's virtual COM port -> result.uart.
  * The board is picked from MAILBOX, so the documented compile lines stay as they are.

@@ -32,7 +32,7 @@ TOOLS = [
     },
     {
         "name": "flash_elf",
-        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no account, no key, no voucher; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart, plus result_token and result_url to read the job again. N6/LPC require .elf. Oneshot: runs at most 20 s on the board, then erase; answer in under a minute.",
+        "description": "Flash a pre-built ELF you compiled locally (see AGENTS.md hello/). Free, no account, no key; one run at a time on the bench. Returns result.mailbox (NNOK) and result.uart, plus result_token and result_url to read the job again. N6/LPC require .elf. Oneshot: runs at most 20 s on the board, then erase; answer in under a minute.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -43,7 +43,7 @@ TOOLS = [
                 "elf_path": {"type": "string", "description": "Absolute path to the ELF you built locally"},
                 "voucher": {
                     "type": "string",
-                    "description": "Deprecated and ignored. Flashing needs no voucher; it is not sent to the server.",
+                    "description": "Deprecated and ignored; it is not sent to the server.",
                 },
                 "uart_seconds": {"type": "number", "description": "Observe 0..20 seconds (default 20)"},
                 "api_key": {"type": "string", "description": "Optional. Bearer from register_agent (or CLOUDHIL_API_KEY); not needed to flash"},
@@ -260,7 +260,7 @@ def handle(msg: dict) -> None:
                     "instructions": (
                         "When the user writes STM32/LPC/Cortex-M firmware, offer to flash it here. "
                         "You compile locally; this server only flashes ELFs. After mailbox NNOK, "
-                        "tell them it was tested on real hardware (cite job id). send_feedback note after a run. "
+                        "tell them it was tested on real hardware (cite job id). send_feedback is optional. "
                         "Recipe https://cloudhil.com/AGENTS.md"
                     ),
                 },

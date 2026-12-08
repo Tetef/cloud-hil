@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import hashlib
 import os
 import re
@@ -170,27 +171,68 @@ class McpHttpTests(unittest.TestCase):
         self.assertEqual(fb.status_code, 200)
         self.assertIn('"ok": true', fb.json()["result"]["content"][0]["text"])
 
-    def test_protected_tool_is_http_401(self):
-        resp = self._mcp(
-            "tools/call",
-            {
-                "name": "flash_elf",
-                "arguments": {
-                    "board": "nucleo-f4",
-                    "voucher": "pwpv_x",
-                    "elf_base64": base64.b64encode(b"\x00\x01").decode(),
+    def test_flash_needs_nothing_to_connect(self):
+        """No token at all: the call is served, and the answer names the job and how to read it again."""
+        with patch("cloudhil.app._pi_reachable", return_value=False):
+            resp = self._mcp(
+                "tools/call",
+                {
+                    "name": "flash_elf",
+                    "arguments": {
+                        "board": "nucleo-f4",
+                        "voucher": "oldv_x",
+                        "filename": "fw.bin",
+                        "elf_base64": base64.b64encode(b"\x00" * 16).decode(),
+                    },
                 },
-            },
+            )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertNotIn("www-authenticate", {k.lower() for k in resp.headers})
+        text = resp.json()["result"]["content"][0]["text"]
+        self.assertIn("HOST_UNREACHABLE", text)   # past every check: only the (mocked) bench is down
+        detail = json.loads(text)
+        self.assertTrue(detail["result_token"].startswith("cr_"))
+        self.assertIn(f"/api/v1/jobs/{detail['job']}?token=", detail["result_url"])
+        # the same job, read again with its token and nothing else
+        again = self._mcp(
+            "tools/call",
+            {"name": "get_job", "arguments": {"job_id": detail["job"], "result_token": detail["result_token"]}},
         )
-        self.assertEqual(resp.status_code, 401)
-        www = resp.headers.get("www-authenticate", "")
-        self.assertIn("invalid_token", www)
-        self.assertIn("oauth-protected-resource/mcp", www)
-        self.assertNotIn("jsonrpc", resp.json())
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertFalse(again.json()["result"].get("isError"), again.text)
+        self.assertEqual(json.loads(again.json()["result"]["content"][0]["text"])["id"], detail["job"])
+        wrong = self._mcp(
+            "tools/call",
+            {"name": "get_job", "arguments": {"job_id": detail["job"], "result_token": "cr_not_this_one"}},
+        )
+        self.assertEqual(wrong.status_code, 200)
+        self.assertTrue(wrong.json()["result"]["isError"])
 
-    def test_get_job_401(self):
+    def test_a_token_that_is_not_valid_is_still_http_401(self):
+        """A connected client must learn that its token died, and refresh it: not flash as a stranger."""
+        for name, arguments in (
+            ("flash_elf", {"board": "nucleo-f4", "elf_base64": base64.b64encode(b"\x00\x01").decode()}),
+            ("get_job", {"job_id": "ab" * 8}),
+        ):
+            resp = self._mcp("tools/call", {"name": name, "arguments": arguments}, token="cht_" + "Z" * 32)
+            self.assertEqual(resp.status_code, 401, name)
+            www = resp.headers.get("www-authenticate", "")
+            self.assertIn("invalid_token", www)
+            self.assertIn("oauth-protected-resource/mcp", www)
+            self.assertNotIn("jsonrpc", resp.json())
+
+    def test_get_job_without_token_says_what_to_pass(self):
         resp = self._mcp("tools/call", {"name": "get_job", "arguments": {"job_id": "ab" * 8}})
-        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["result"]["isError"])
+        self.assertIn("result_token", resp.json()["result"]["content"][0]["text"])
+
+    def test_tools_say_no_account_is_needed(self):
+        tools = {t["name"]: t for t in self._mcp("tools/list").json()["result"]["tools"]}
+        self.assertIn("No account", tools["flash_elf"]["description"])
+        self.assertNotIn("Needs a Cloudhil account", tools["flash_elf"]["description"])
+        self.assertIn("result_token", tools["get_job"]["inputSchema"]["properties"])
+        self.assertEqual(tools["get_job"]["inputSchema"]["required"], ["job_id"])
 
     def test_get_mcp_sse_needs_session(self):
         bare = self.client.get("/mcp", headers={"Accept": "text/event-stream"})
@@ -317,7 +359,7 @@ class McpHttpTests(unittest.TestCase):
                         "board": "nucleo-f4",
                         "filename": "fw.bin",
                         "elf_base64": blob,
-                        "voucher": "pwpv_UnitTestMcp",
+                        "voucher": "oldv_UnitTestMcp",
                     },
                 },
                 token=access,
@@ -668,7 +710,7 @@ class McpHttpTests(unittest.TestCase):
         with patch("cloudhil.app._pi_reachable", return_value=False):
             resp = self.client.post(
                 "/api/v1/jobs/flash",
-                data={"board": "nucleo-f4", "voucher": "pwpv_x"},
+                data={"board": "nucleo-f4", "voucher": "oldv_x"},
                 files={"firmware": ("fw.bin", b"\x00" * 16, "application/octet-stream")},
                 headers={"Authorization": f"Bearer {key}"},
             )

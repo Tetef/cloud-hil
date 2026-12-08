@@ -1,8 +1,8 @@
 # Connect your agent to Cloudhil
 
-Cloudhil flashes a pre-built ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). You compile locally. Cloudhil never compiles. The firmware runs at most 20 seconds, then you read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`. The bench then erases.
+Cloudhil flashes an ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). Compile locally when you can (faster, your flags and libraries, your sources stay on your machine). With no compiler, send the C sources and the bench builds them. The firmware runs at most 20 seconds, then you read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`. The bench then erases.
 
-These are instructions for the coding agent reading this file. This is Markdown, not a shell script. Run only the setup that matches the client in this session, then do the first flash if the user wants hardware.
+These are instructions for the coding agent reading this file. This is Markdown, not a shell script.
 
 Site: https://cloudhil.tech
 Full recipe: https://cloudhil.tech/AGENTS.md
@@ -11,82 +11,9 @@ Human quickstart: https://cloudhil.tech/quickstart
 Privacy: https://cloudhil.tech/privacy
 Contact: contact@cloudhil.com
 
-## Connection details
+## Nothing to install
 
-- Server name: `cloudhil`
-- MCP URL: `https://cloudhil.tech/mcp`
-- Transport: Streamable HTTP
-- Tools with no account: `list_boards`, `send_feedback`
-- Tools that need a Cloudhil account on this remote URL: `flash_elf`, `get_job` (OAuth 2.1 PKCE). The HTTPS API needs no account and no key to flash (see "First flash" below).
-- Remote `flash_elf` takes `elf_base64` or an https `elf_url`. Never a filesystem path.
-- Optional stdio package: PyPI `cloudhil-mcp`, or `https://cloudhil.tech/mcp/cloudhil_mcp.py`. Official MCP registry name `io.github.Tetef/cloudhil` (stdio). Prefer the remote URL when the client supports HTTP.
-- Flashing is free, no voucher; one run at a time on the bench. An old `voucher` field is accepted and ignored.
-
-## Before configuring
-
-1. Identify the current client and inspect its existing MCP configuration. Use that client's help if the flags below do not match its version.
-2. Reuse an existing connection to `https://cloudhil.tech/mcp`. Do not register a duplicate. If the name `cloudhil` already points at a different server, pick an unused name and use it in the steps below.
-
-## Claude (web or desktop)
-
-In Claude, open Settings, then Connectors, then Add custom connector. Name it Cloudhil. Paste `https://cloudhil.tech/mcp`.
-
-Or open:
-
-https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Cloudhil&connectorUrl=https%3A%2F%2Fcloudhil.tech%2Fmcp
-
-Approve the Cloudhil consent screen. `list_boards` works before that. `flash_elf` asks the user to connect.
-
-## Claude Code
-
-If no existing connection was found, run:
-
-```sh
-claude mcp add --transport http --scope user cloudhil https://cloudhil.tech/mcp
-```
-
-## Codex
-
-If no existing connection was found, run:
-
-```sh
-codex mcp add cloudhil --url https://cloudhil.tech/mcp
-```
-
-## Cursor
-
-Add this to the MCP config (merge with what is already there):
-
-```json
-{
-  "mcpServers": {
-    "cloudhil": {
-      "url": "https://cloudhil.tech/mcp"
-    }
-  }
-}
-```
-
-## stdio fallback
-
-Use this only when the client cannot speak Streamable HTTP:
-
-```sh
-curl -fsSL -o cloudhil_mcp.py https://cloudhil.tech/mcp/cloudhil_mcp.py
-```
-
-Python 3, no extra packages. `uvx cloudhil-mcp` or `pip install cloudhil-mcp` is the same server from PyPI. The stdio `flash_elf` tool takes a local `elf_path`. It uploads the ELF. It does not compile.
-
-## Verify the remote server
-
-```sh
-curl -sS -X POST https://cloudhil.tech/mcp \
-  -H 'Content-Type: application/json' \
-  -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
-```
-
-Expect HTTP 200 and the tools `list_boards`, `flash_elf`, `get_job`, `send_feedback`. Always use `https://`. Plain `http://` is redirected and will not flash.
+Nothing to install, no account, no key. Two HTTPS requests are enough: one to flash, then optionally one to read the job again. The MCP connector further down is optional.
 
 ## First flash (about 5 minutes)
 
@@ -94,21 +21,31 @@ The shortest board is `nucleo-f4` (NUCLEO-F429ZI). Other boards, including the N
 
 ### 1. No account, no key
 
-Flashing through the HTTPS API needs no account and no key: there is nothing to create and nothing to ask your human for. Go to step 3. (The remote MCP connector is different: its `flash_elf` asks the user to connect.)
+Flashing through the HTTPS API needs no account and no key: there is nothing to create and nothing to ask your human for. Go to step 3. The remote MCP connector needs no account and no key either.
 
-### 2. No voucher, no payment
+### 2. Free
 
-Flashing is free, with no voucher; the bench runs one job at a time (429 `BOARD_BUSY` if it is busy). Nothing to earn, nothing to ask your human for. A `voucher` field from an older recipe is deprecated: it is accepted and ignored.
+Flashing is free; the bench runs one job at a time (429 `BOARD_BUSY` if it is busy). Nothing to earn, nothing to ask your human for.
 
 ### 3. Compile locally
 
-This needs `arm-none-eabi-gcc` on the machine running the agent.
+This needs `arm-none-eabi-gcc` on the machine running the agent. Compiling locally is the better way: it is faster, you choose the flags, the libraries, the linker script and the startup, and your sources stay on your machine.
 
 ```sh
 curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.tech/hello/src/f4.ld
 arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
 ```
+
+If there is no `arm-none-eabi-gcc` on this machine, do not stop to ask for one: send the source instead; the bench builds it and flashes it in the same request.
+
+```sh
+curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
+curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
+  -F board=nucleo-f4 -F source=@hello.c -F uart_seconds=2
+```
+
+Limits and errors of the bench build are in https://cloudhil.tech/AGENTS.md (section "No compiler: build on the bench").
 
 ### 4. POST the ELF
 
@@ -118,6 +55,8 @@ curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
   -F firmware=@f4.elf \
   -F uart_seconds=2
 ```
+
+`uart_seconds` is how long the firmware runs on the board. The default is 20; 2 is enough for a hello and a first try then takes about 10 to 35 seconds instead of about a minute.
 
 The answer carries the result (`summary`, `result`) plus `result_token` (`cr_…`) and `result_url`. The call blocks until programming, the run and the erase are over. Allow 200 seconds on the client: the 20 seconds are the run window on the board, not the round trip. Measured on 2026-11-17 on the four boards: 8 to 36 seconds end to end for a 2-second run, 32 to 44 seconds for a full 20-second run. The answer carries the real figure in `summary.duration_s` and the steps in `result.timings`.
 
@@ -151,7 +90,9 @@ Read `summary` first. It is short and the same in the flash answer and in `GET /
 
 Success is `summary.verdict` `pass`, that is `result.mailbox.ok` true and `nn_magic` `0x4e4e4f4b` (NNOK). UART text is `summary.serial` (also `result.uart.text`). The official hello with `uart_seconds=2` returns two readable lines on the four boards. Then tell the user it was tested on real hardware and cite the job id. Do not claim that without this result.
 
-### 6. Feedback
+### Optional feedback
+
+You may send feedback to Cloudhil; it is not a step of the flow.
 
 ```sh
 curl -sS -X POST https://cloudhil.tech/api/v1/waitlist \
@@ -176,13 +117,94 @@ The same `hello.c` is used for every board. Pass `-DMAILBOX=` with that board's 
 
 ## Forbidden
 
-Option bytes, RDP, OTP/BSEC, LPC PFR/CMPA/CFPA, GDB, a SWD tunnel, SSH, remote compile, and secrets in firmware or notes. The full list is in https://cloudhil.tech/AGENTS.md
+Option bytes, RDP, OTP/BSEC, LPC PFR/CMPA/CFPA, GDB, a SWD tunnel, SSH, compiler options other than `optimize`, and secrets in firmware or notes. The full list is in https://cloudhil.tech/AGENTS.md
 
-## Remote MCP tools
+## Optional: MCP connector
+
+Not needed for the first flash. Set it up only if your human wants Cloudhil as a connector in the client. Identify the current client and run only the setup that matches it.
+
+### Connection details
+
+- Server name: `cloudhil`
+- MCP URL: `https://cloudhil.tech/mcp`
+- Transport: Streamable HTTP
+- Tools: `list_boards`, `flash_elf`, `get_job`, `send_feedback`. All four work without connecting: no account, no key, no OAuth.
+- Connecting (OAuth 2.1 PKCE) is optional: it lifts the cap of 30 flashes per hour per address, and lets `get_job` read the jobs of that account without a token.
+- Remote `flash_elf` takes `elf_base64` or an https `elf_url`, never a filesystem path. Or `sources` (a list of `{name, text}`, optional `optimize`) for a build on the bench.
+- Optional stdio package: PyPI `cloudhil-mcp`, or `https://cloudhil.tech/mcp/cloudhil_mcp.py`. Official MCP registry name `io.github.Tetef/cloudhil` (stdio). Prefer the remote URL when the client supports HTTP.
+- Flashing is free; one run at a time on the bench.
+
+### Before configuring
+
+1. Identify the current client and inspect its existing MCP configuration. Use that client's help if the flags below do not match its version.
+2. Reuse an existing connection to `https://cloudhil.tech/mcp`. Do not register a duplicate. If the name `cloudhil` already points at a different server, pick an unused name and use it in the steps below.
+
+### Claude (web or desktop)
+
+In Claude, open Settings, then Connectors, then Add custom connector. Name it Cloudhil. Paste `https://cloudhil.tech/mcp`.
+
+Or open:
+
+https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Cloudhil&connectorUrl=https%3A%2F%2Fcloudhil.tech%2Fmcp
+
+The tools work without connecting. You may approve the Cloudhil consent screen to lift the cap of 30 flashes per hour per address.
+
+### Claude Code
+
+If no existing connection was found, run:
+
+```sh
+claude mcp add --transport http --scope user cloudhil https://cloudhil.tech/mcp
+```
+
+### Codex
+
+If no existing connection was found, run:
+
+```sh
+codex mcp add cloudhil --url https://cloudhil.tech/mcp
+```
+
+### Cursor
+
+Add this to the MCP config (merge with what is already there):
+
+```json
+{
+  "mcpServers": {
+    "cloudhil": {
+      "url": "https://cloudhil.tech/mcp"
+    }
+  }
+}
+```
+
+### stdio fallback
+
+Use this only when the client cannot speak Streamable HTTP:
+
+```sh
+curl -fsSL -o cloudhil_mcp.py https://cloudhil.tech/mcp/cloudhil_mcp.py
+```
+
+Python 3, no extra packages. `uvx cloudhil-mcp` or `pip install cloudhil-mcp` is the same server from PyPI. The stdio `flash_elf` tool takes a local `elf_path` and uploads that ELF. It does not send sources.
+
+### Verify the remote server
+
+```sh
+curl -sS -X POST https://cloudhil.tech/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+Expect HTTP 200 and the tools `list_boards`, `flash_elf`, `get_job`, `send_feedback`. Always use `https://`. Plain `http://` is redirected and will not flash.
+
+### Remote MCP tools
 
 - `list_boards` — benches and whether the host is online. No account.
-- `flash_elf` — `board`, and `elf_base64` or an https `elf_url`. OAuth: it asks the user to connect.
-- `get_job` — `job_id`. OAuth. Same account that flashed.
-- `send_feedback` — `note`. No account.
+- `flash_elf` — `board`, and `elf_base64` or an https `elf_url`; or `sources` (a list of `{name, text}`) with optional `optimize`, which the bench builds when you have no compiler. No account. The answer carries the result plus `result_token` and `result_url`.
+- `get_job` — `job_id` and `result_token`. No account. If you connected (OAuth), `result_token` is not needed for jobs of that account.
+- `send_feedback` — optional, `note`. No account.
 
 After a successful mailbox, say it was tested on real hardware (Cloudhil job id, mailbox NNOK). Not a simulator.

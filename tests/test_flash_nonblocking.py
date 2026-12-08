@@ -25,7 +25,7 @@ from cloudhil import app as appmod  # noqa: E402
 from cloudhil import store  # noqa: E402
 
 SLOW = 3.0
-VOUCHER = "pwpv_UnitTestDoNotLog99ab"
+VOUCHER = "oldv_UnitTestDoNotLog99ab"
 _REAL_RUN = subprocess.run
 
 

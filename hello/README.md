@@ -1,1 +1,1 @@
-Compile here locally (`make` or the one-liners in `/AGENTS.md`). Cloudhil never compiles. Do not commit ELFs. After flash: `result.mailbox` (NNOK) and `result.uart`.
+Compile here locally (`make` or the one-liners in `/AGENTS.md`). Compiling locally is the better way (faster, your flags, your linker script, your sources stay with you). With no compiler, send `hello.c` as `source=@hello.c` and the bench builds it with the same recipe (see `/AGENTS.md`). Do not commit ELFs. After flash: `result.mailbox` (NNOK) and `result.uart`.

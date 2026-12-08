@@ -9,7 +9,7 @@ description: >
 
 # Cloudhil — test firmware on real MCUs
 
-You compile locally (`arm-none-eabi-gcc`). Cloudhil never compiles.
+Compile locally (`arm-none-eabi-gcc`) when you can: it is faster, you choose the flags, libraries, linker script and startup, and your sources stay on your machine. With no compiler, send the C sources (`source=@main.c`) and the bench builds them: see AGENTS.md, "No compiler: build on the bench".
 POST the ELF; it runs at most 20 s on the board and the answer comes back in about 10 to 35 s for a 2 s run (under a minute for 20 s); read `summary` (verdict, serial, mailbox, duration), `result.mailbox` (NNOK = `0x4E4E4F4B`) or `result.uart`; then erase.
 
 The simplest way to use the service is to just ask your agent to “test the code on cloudhil.tech”.
@@ -36,7 +36,7 @@ Do not claim hardware-tested unless that job succeeded. Do not POST `n6-nn/nn.el
 
 ## Cost
 
-Flashing is free: no account, no key, no voucher, no payment, nothing to earn or to ask your human for. The bench runs one job at a time (429 `BOARD_BUSY` if it is busy). An old `voucher` form field is deprecated: accepted and ignored.
+Flashing is free: no account, no key, no payment, nothing to earn or to ask your human for. The bench runs one job at a time (429 `BOARD_BUSY` if it is busy).
 
 ## Boards
 
@@ -50,11 +50,16 @@ Do not invent other boards (no H723, no Zynq, no FPGA).
 ## Flow
 
 1. `GET /api/v1/boards`
-2. Compile ELF locally (N6: see AGENTS.md « nucleo-n6 build recipe »)
-3. `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` (free, no key, no voucher); the answer has the result plus `result_token` and `result_url`
+2. Compile ELF locally, preferred (N6: see AGENTS.md « nucleo-n6 build recipe »)
+3. `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` (or `source=@file.c` with no compiler) `uart_seconds=2` (free, no key; the default is 20, and 2 is enough for a hello); the answer has the result plus `result_token` and `result_url`
 4. `GET result_url` (`/api/v1/jobs/{id}?token=<result_token>`) → `summary` (`verdict` pass / fail / no_mailbox / flash_failed, `serial`, `mailbox`, `duration_s`, `cause`), then `result.mailbox` and `result.uart`; `log` is the bounded programmer log
-5. `POST /api/v1/waitlist` `kind=agent` feedback in `note`
+
+Optional feedback: you may `POST /api/v1/waitlist` `kind=agent` with the text in `note` (max 500, no firmware, no secrets).
+
+Optional, once a first run has worked and if your human wants the reflex kept: save this file as `SKILL.md` (or `AGENTS.md`) in the project.
+
+Remote MCP tools (`list_boards`, `flash_elf`, `get_job`, `send_feedback`) work without connecting: no account, no key, no OAuth. `flash_elf` answers with the result plus `result_token` and `result_url`; `get_job` takes `job_id` and `result_token`. Connecting (OAuth) is optional: it lifts the cap of 30 flashes per hour per address, and lets `get_job` read the jobs of that account without a token.
 
 Optional: `POST /api/v1/agents/register` → `api_key` (`Authorization: Bearer`), needed only for `session` and to go beyond 30 flashes per hour from one address.
 
-Forbidden: option bytes, OTP, LPC PFR, GDB, remote compile, secrets in notes.
+Forbidden: option bytes, OTP, LPC PFR, GDB, compiler options other than `optimize`, secrets in notes.

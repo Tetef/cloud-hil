@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pi-side job runner. Flash/read only. No compile. No gdbserver. JSON on stdout."""
+"""Pi-side job runner. Flash/read, read-only facts about the host, and a build of C sources shut in a sandbox. No gdbserver. JSON on stdout."""
 from __future__ import annotations
 
 import argparse
@@ -543,6 +543,473 @@ def cmd_lpc_erase(args: argparse.Namespace) -> dict:
                 pass
 
 
+_ADDR_RES = (
+    re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"),  # hardware address
+    re.compile(r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])"),  # IPv4
+    re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])"),  # IPv6, five groups or more
+    re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{0,4}::(?:[0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{0,4}"),  # IPv6 with ::
+)
+
+
+def _no_addr(text: str) -> str:
+    """Addresses never leave the host in a diagnostic. A time of day (12:34:56) is not one."""
+    out = text or ""
+    for pattern in _ADDR_RES:
+        out = pattern.sub("<addr>", out)
+    return out
+
+
+def _sh(cmd: list[str], timeout: float = 8.0) -> tuple[int, str]:
+    import subprocess
+
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, _no_addr(((r.stdout or "") + (r.stderr or "")).strip())
+    except FileNotFoundError:
+        return 127, "not installed"
+    except Exception as exc:  # timeout, permission
+        return -1, type(exc).__name__
+
+
+def _read(path: str, limit: int = 4000) -> str:
+    try:
+        return _no_addr(Path(path).read_text(errors="replace")[-limit:])
+    except OSError as exc:
+        return f"<{type(exc).__name__}>"
+
+
+def cmd_info(args: argparse.Namespace) -> dict:
+    """Read-only facts about this host for the operator. Changes nothing."""
+    import platform
+    import shutil
+
+    out: dict = {"ok": True, "arch": platform.machine(), "kernel": platform.release(), "python": platform.python_version()}
+    for line in _read("/etc/os-release").splitlines():
+        if line.startswith("PRETTY_NAME="):
+            out["os"] = line.split("=", 1)[1].strip('"')
+    out["model"] = _read("/proc/device-tree/model", 120).strip("\x00\n ")
+    try:
+        up = float(Path("/proc/uptime").read_text().split()[0])
+        out["uptime_s"] = int(up)
+        out["booted_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - up))
+    except (OSError, ValueError):
+        pass
+    out["cpus"] = os.cpu_count()
+    try:
+        out["load"] = [round(x, 2) for x in os.getloadavg()]
+    except OSError:
+        pass
+    mem = {}
+    for line in _read("/proc/meminfo", 100000).splitlines():
+        key, _, rest = line.partition(":")
+        if key in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+            mem[key] = int(rest.split()[0]) // 1024
+    out["mem_mb"] = mem
+    disk = {}
+    for where in ("/", str(Path.home()), "/tmp"):
+        try:
+            u = shutil.disk_usage(where)
+            disk[where if where != str(Path.home()) else "home"] = {"free_mb": u.free // 2**20, "total_mb": u.total // 2**20}
+        except OSError:
+            pass
+    out["disk"] = disk
+    tools = {}
+    for name in (
+        "arm-none-eabi-gcc", "arm-none-eabi-objcopy", "arm-none-eabi-size", "make", "bwrap", "unshare", "prlimit",
+        "timeout", "systemd-run", "firejail", "docker", "podman", "uhubctl", "openocd", "curl", "wget", "tar", "xz", "sha256sum", "vcgencmd",
+    ):
+        tools[name] = bool(shutil.which(name))
+    out["tools"] = tools
+    if tools["arm-none-eabi-gcc"]:
+        out["gcc"] = _sh(["arm-none-eabi-gcc", "--version"])[1].splitlines()[:1]
+        rc, text = _sh(["arm-none-eabi-gcc", "-print-file-name=libc.a"])
+        out["gcc_libc"] = text if "/" in text else "none"
+    # Can an unprivileged process shut itself in? (needed before any compile is offered here)
+    out["userns"] = {
+        "unprivileged_userns_clone": _read("/proc/sys/kernel/unprivileged_userns_clone", 8).strip(),
+        "max_user_namespaces": _read("/proc/sys/user/max_user_namespaces", 16).strip(),
+        "apparmor_restrict": _read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", 8).strip(),
+        "unshare_user_mount_net": _sh(["unshare", "--user", "--map-root-user", "--mount", "--net", "--pid", "--fork", "true"])[0],
+        "bwrap": _sh(["bwrap", "--ro-bind", "/", "/", "--unshare-all", "true"])[0],
+    }
+    out["lsm"] = _read("/sys/kernel/security/lsm", 200).strip()
+    out["sudo_without_password"] = _sh(["sudo", "-n", "true"])[0] == 0
+    out["apt"] = {
+        "gcc-arm-none-eabi": [l.strip() for l in _sh(["apt-cache", "policy", "gcc-arm-none-eabi"])[1].splitlines()[1:3]],
+        "libnewlib-arm-none-eabi": [l.strip() for l in _sh(["apt-cache", "policy", "libnewlib-arm-none-eabi"])[1].splitlines()[1:3]],
+    }
+    # Power and heat: an under-voltage is the usual reason a USB debug probe drops off a Pi.
+    out["power"] = {
+        "throttled": _sh(["vcgencmd", "get_throttled"])[1],
+        "temp": _sh(["vcgencmd", "measure_temp"])[1],
+    }
+    rc, text = _sh(["lsusb"])
+    out["usb"] = [re.sub(r"^Bus (\d+) Device \d+: ", r"bus \1: ", l) for l in text.splitlines()][:40]
+    rc, text = _sh(["lsusb", "-t"])
+    out["usb_tree"] = text.splitlines()[:60]
+    # What the host's own network watchdog did (pi_mesh_reconnect.sh), newest last.
+    out["mesh_reboots"] = _read("/var/lib/cloudhil-mesh/reboots.log", 1500).splitlines()[-12:]
+    rc, text = _sh(["journalctl", "--no-pager", "-q", "-o", "short-iso", "-n", "40", "-t", "cloudhil-mesh"], timeout=12)
+    out["mesh_log"] = text.splitlines()[-40:] if rc == 0 else [f"journal not readable ({rc})"]
+    rc, text = _sh(["journalctl", "--no-pager", "-q", "-o", "short-iso", "-k", "-n", "400"], timeout=12)
+    if rc == 0:
+        keep = [l for l in text.splitlines() if re.search(r"usb .*(disconnect|new .* device|reset|over-current|error)|voltage|thrott", l, re.I)]
+        out["kernel_usb_log"] = keep[-40:]
+    else:
+        out["kernel_usb_log"] = [f"kernel log not readable ({rc})"]
+    rc, text = _sh(["systemctl", "list-timers", "--all", "--no-pager"], timeout=8)
+    out["timers"] = [l.strip()[:160] for l in text.splitlines() if re.search(r"cloudhil|mesh", l, re.I)][:8]
+    rc, _ = _sh(["curl", "-s", "-o", "/dev/null", "-m", "8", "https://developer.arm.com/"], timeout=10)
+    out["internet"] = rc == 0
+    # How this host reaches the network: the kind of link and, on Wi-Fi, its signal. No name, no address.
+    link: dict = {}
+    rc, text = _sh(["ip", "-o", "route", "show", "default"])
+    m = re.search(r"\bdev (\S+)", text)
+    if m:
+        dev = m.group(1)
+        wifi = Path(f"/sys/class/net/{dev}/wireless").exists()
+        link["kind"] = "wifi" if wifi else ("ethernet" if dev.startswith(("eth", "en")) else "other")
+        if wifi:
+            rc, text = _sh(["iw", "dev", dev, "link"])
+            for line in text.splitlines():
+                line = line.strip()
+                if line.startswith(("signal:", "tx bitrate:", "rx bitrate:", "freq:")):
+                    key, _, val = line.partition(":")
+                    link[key.replace(" ", "_")] = val.strip()[:40]
+            link["retries"] = _read(f"/sys/class/net/{dev}/statistics/tx_errors", 20).strip()
+    out["link"] = link
+    out["toolchain"] = _toolchain_state()["state"]
+    return out
+
+
+# --- Build on this host -------------------------------------------------------------
+# An option for a caller that has no compiler. The compiler only ever runs inside
+# bubblewrap: no network, no home directory, no /etc, a fresh /tmp, CPU, memory and file
+# size limits. The caller chooses the files and an optimisation level, never a flag.
+TOOLCHAIN_NAME = "arm-gnu-toolchain-14.2.rel1-aarch64-arm-none-eabi"
+TOOLCHAIN_URL = f"https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/{TOOLCHAIN_NAME}.tar.xz"
+# As published by Arm next to the archive (.sha256asc), read on 2026-12-08.
+TOOLCHAIN_SHA256 = "87330bab085dd8749d4ed0ad633674b9dc48b237b61069e3b481abd364d0a684"
+TOOLCHAIN_BYTES = 151967360
+TOOLCHAIN_ROOT = Path.home() / "cloudhil-toolchain"
+TOOLCHAIN_DIR = TOOLCHAIN_ROOT / TOOLCHAIN_NAME
+TOOLCHAIN_OK = TOOLCHAIN_ROOT / f"{TOOLCHAIN_NAME}.ok"
+TOOLCHAIN_LOG = TOOLCHAIN_ROOT / "install.log"
+TOOLCHAIN_LOCK = TOOLCHAIN_ROOT / "install.pid"
+
+# Sent by the service with the caller's files; a caller cannot name a file so.
+LINKER_SCRIPT = "cloudhil.ld"
+STUBS_SOURCE = "cloudhil_stubs.c"  # weak system-call defaults, linked only when libc or libm asks for them
+SOURCE_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(c|h|s|S)$")
+BUILD_ID_RE = re.compile(r"^[0-9a-f]{16}$")
+BUILD_MAX_FILES = 16
+BUILD_MAX_BYTES = 262144
+BUILD_SECONDS = 40
+BUILD_OPT = ("-Os", "-O0", "-O1", "-O2", "-O3", "-Og")
+# The command of hello/Makefile for each board. MAILBOX is the address of the result mailbox.
+BUILD_BOARDS = {
+    "nucleo-f4": ["-mcpu=cortex-m4", "-mthumb", "-DMAILBOX=0x2002FF00"],
+    "disco-h7": ["-mcpu=cortex-m7", "-mthumb", "-DMAILBOX=0x2001FF00"],
+    "lpc55569-evk": ["-mcpu=cortex-m33", "-mthumb", "-DMAILBOX=0x2003FF00"],
+    "nucleo-n6": ["-mcpu=cortex-m55", "-mthumb", "-mfloat-abi=hard", "-mfpu=auto", "-DMAILBOX=0x341C0000"],
+}
+# These boards start from flash, and the hello's linker script has no initialised-data
+# section: a variable with a non-zero initial value would sit in RAM with nothing to copy
+# its value there. nucleo-n6 is loaded into RAM whole, so its data arrives with the image.
+BUILD_FLASH_BOOT = ("nucleo-f4", "disco-h7", "lpc55569-evk")
+
+
+def initialised_data_bytes(elf: bytes) -> int:
+    """Bytes of writable, initialised sections (.data and the like) in a 32-bit little-endian ELF."""
+    if len(elf) < 52 or elf[:4] != b"\x7fELF" or elf[4] != 1 or elf[5] != 1:
+        return 0
+    shoff, = struct.unpack_from("<I", elf, 32)
+    shentsize, shnum = struct.unpack_from("<HH", elf, 46)
+    total = 0
+    for i in range(min(shnum, 4096)):
+        off = shoff + i * shentsize
+        if shentsize < 40 or off + 40 > len(elf):
+            break
+        _name, kind, flags, _addr, _offset, size = struct.unpack_from("<IIIIII", elf, off)
+        if kind == 1 and (flags & 0x3) == 0x3:  # PROGBITS, writable and allocated
+            total += size
+    return total
+
+
+def build_command(board: str, opt: str, sources: list[str]) -> list[str]:
+    """The compiler line for a board. Nothing in it comes from the caller but file names and -O."""
+    if board not in BUILD_BOARDS:
+        raise ValueError("unknown board")
+    if opt not in BUILD_OPT:
+        raise ValueError("unknown optimisation level")
+    for name in sources:
+        if not SOURCE_NAME_RE.match(name):
+            raise ValueError("bad file name")
+    units = sorted(n for n in sources if n.endswith((".c", ".s", ".S")) and n != STUBS_SOURCE)
+    if not units:
+        raise ValueError("no .c or .s file to compile")
+    stubs = ["-lcloudhil_stubs"] if STUBS_SOURCE in sources else []
+    return [
+        "arm-none-eabi-gcc",
+        *BUILD_BOARDS[board],
+        "-ffreestanding",
+        "-nostdlib",
+        opt,
+        "-Wall",
+        "-T",
+        LINKER_SCRIPT,
+        "-o",
+        "out.elf",
+        *units,
+        "-L.",
+        "-Wl,--no-warn-rwx-segments",
+        "-Wl,--start-group",
+        "-lm",
+        "-lc",
+        "-lgcc",
+        *stubs,
+        "-Wl,--end-group",
+    ]
+
+
+def build_steps(board: str, opt: str, sources: list[str]) -> list[list[str]]:
+    """Every command of a build, in order: the stubs library when its source is there, then the compiler line."""
+    main = build_command(board, opt, sources)
+    steps: list[list[str]] = []
+    if STUBS_SOURCE in sources:
+        steps.append(
+            ["arm-none-eabi-gcc", *BUILD_BOARDS[board], "-ffreestanding", "-Os", "-c", STUBS_SOURCE, "-o", "cloudhil_stubs.o"]
+        )
+        steps.append(["arm-none-eabi-ar", "rcs", "libcloudhil_stubs.a", "cloudhil_stubs.o"])
+    steps.append(main)
+    return steps
+
+
+def sandbox_command(workdir: str, toolchain: str, inner: list[str]) -> list[str]:
+    """bubblewrap around one command: it sees /usr (read-only), the toolchain (read-only) and its own directory."""
+    return [
+        "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+        "--hostname", "build",
+        "--ro-bind", "/usr", "/usr",
+        "--symlink", "usr/bin", "/bin",
+        "--symlink", "usr/lib", "/lib",
+        "--ro-bind", toolchain, "/toolchain",
+        "--bind", workdir, "/work",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--size", "67108864", "--tmpfs", "/tmp",
+        "--chdir", "/work",
+        "--setenv", "PATH", "/toolchain/bin:/usr/bin",
+        "--setenv", "HOME", "/work",
+        "--setenv", "TMPDIR", "/tmp",
+        "--setenv", "LC_ALL", "C",
+        "/usr/bin/prlimit", "--cpu=25", "--as=805306368", "--fsize=20971520", "--nproc=128", "--nofile=256", "--core=0",
+        "--",
+        *inner,
+    ]
+
+
+def _toolchain_state() -> dict:
+    gcc = TOOLCHAIN_DIR / "bin" / "arm-none-eabi-gcc"
+    if TOOLCHAIN_OK.is_file() and gcc.is_file():
+        return {"state": "ready"}
+    try:
+        pid = int(TOOLCHAIN_LOCK.read_text().strip())
+        os.kill(pid, 0)
+        return {"state": "installing"}
+    except (OSError, ValueError):
+        pass
+    if TOOLCHAIN_LOG.is_file():
+        return {"state": "failed", "log": _read(str(TOOLCHAIN_LOG), 600).splitlines()[-6:]}
+    return {"state": "absent"}
+
+
+def cmd_toolchain(args: argparse.Namespace) -> dict:
+    """State of the compiler on this host; --install fetches it (once) in the background."""
+    import shutil
+    import subprocess
+
+    state = _toolchain_state()
+    if getattr(args, "install", False) and state["state"] in ("absent", "failed"):
+        free = shutil.disk_usage(str(Path.home())).free
+        if free < 6 * 2**30:
+            return {"ok": False, "error": "less than 6 GiB free", "state": state["state"]}
+        TOOLCHAIN_ROOT.mkdir(mode=0o755, exist_ok=True)
+        with open(TOOLCHAIN_LOG, "w") as log:
+            child = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "toolchain-fetch"],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+        TOOLCHAIN_LOCK.write_text(str(child.pid))
+        state = {"state": "installing"}
+    out = {"ok": True, **state, "toolchain": TOOLCHAIN_NAME}
+    if state["state"] == "ready":
+        out["compiler"] = _sh([str(TOOLCHAIN_DIR / "bin" / "arm-none-eabi-gcc"), "--version"])[1].splitlines()[:1]
+        rc, text = _sh(sandbox_command("/tmp", str(TOOLCHAIN_DIR), ["/toolchain/bin/arm-none-eabi-gcc", "--version"]), timeout=20)
+        out["sandbox"] = "ok" if rc == 0 else f"failed ({rc}): {text[-300:]}"
+    if state["state"] == "installing":
+        try:
+            part = TOOLCHAIN_ROOT / f"{TOOLCHAIN_NAME}.tar.xz.part"
+            out["downloaded_bytes"] = part.stat().st_size
+            out["of_bytes"] = TOOLCHAIN_BYTES
+        except OSError:
+            out["step"] = "unpacking"
+    return out
+
+
+def cmd_toolchain_fetch(args: argparse.Namespace) -> dict:
+    """Download the pinned archive, check its SHA-256, unpack it. Run detached by cmd_toolchain."""
+    import hashlib
+    import shutil
+    import subprocess
+
+    part = TOOLCHAIN_ROOT / f"{TOOLCHAIN_NAME}.tar.xz.part"
+    stage = TOOLCHAIN_ROOT / "unpacking"
+    try:
+        print("download", flush=True)
+        subprocess.run(
+            ["curl", "-fsSL", "--retry", "3", "--max-time", "1500", "--proto", "=https", "-o", str(part), TOOLCHAIN_URL],
+            check=True,
+        )
+        digest = hashlib.sha256()
+        with open(part, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != TOOLCHAIN_SHA256:
+            part.unlink(missing_ok=True)
+            print("checksum does not match the published one: nothing unpacked", flush=True)
+            return {"ok": False, "error": "checksum mismatch"}
+        print("checksum ok, unpack", flush=True)
+        shutil.rmtree(stage, ignore_errors=True)
+        stage.mkdir()
+        subprocess.run(["nice", "-n", "15", "tar", "-xJf", str(part), "-C", str(stage), "--no-same-owner"], check=True)
+        shutil.rmtree(TOOLCHAIN_DIR, ignore_errors=True)
+        (stage / TOOLCHAIN_NAME).rename(TOOLCHAIN_DIR)
+        shutil.rmtree(stage, ignore_errors=True)
+        part.unlink(missing_ok=True)
+        TOOLCHAIN_OK.write_text(TOOLCHAIN_SHA256 + "\n")
+        print("ready", flush=True)
+        return {"ok": True}
+    finally:
+        TOOLCHAIN_LOCK.unlink(missing_ok=True)
+
+
+def _read_sources(stream, limit: int = BUILD_MAX_BYTES) -> dict[str, bytes]:
+    """The tar the service sends on stdin: plain files only, known names, bounded sizes."""
+    import tarfile
+
+    files: dict[str, bytes] = {}
+    total = 0
+    with tarfile.open(fileobj=stream, mode="r|") as tar:
+        for member in tar:
+            name = member.name
+            if not member.isreg():
+                raise ValueError("only plain files")
+            if name != LINKER_SCRIPT and not SOURCE_NAME_RE.match(name):
+                raise ValueError("bad file name")
+            if name in files:
+                raise ValueError("file sent twice")
+            if sum(1 for n in files if n not in (LINKER_SCRIPT, STUBS_SOURCE)) >= BUILD_MAX_FILES and name not in (LINKER_SCRIPT, STUBS_SOURCE):
+                raise ValueError("too many files")
+            total += member.size
+            if member.size > limit or total > limit + 65536:
+                raise ValueError("sources too large")
+            fh = tar.extractfile(member)
+            files[name] = fh.read(member.size + 1) if fh else b""
+    if LINKER_SCRIPT not in files:
+        raise ValueError("no linker script")
+    return files
+
+
+def cmd_build(args: argparse.Namespace) -> dict:
+    """Compile the sources read from stdin for one board, inside the sandbox. Answers the ELF in base64."""
+    import base64
+    import shutil
+    import signal
+    import subprocess
+
+    if not BUILD_ID_RE.match(args.id or ""):
+        _die("bad build id")
+    if _toolchain_state()["state"] != "ready":
+        return {"ok": False, "error": "no compiler on the bench host", "stage": "toolchain"}
+    if not shutil.which("bwrap"):
+        return {"ok": False, "error": "no sandbox on the bench host", "stage": "sandbox"}
+    try:
+        files = _read_sources(sys.stdin.buffer)
+        steps = build_steps(args.board, args.opt, [n for n in files if n != LINKER_SCRIPT])
+        command = steps[-1]
+    except (ValueError, OSError, EOFError) as exc:
+        return {"ok": False, "error": str(exc)[:200], "stage": "input"}
+    work = Path(f"/tmp/cloudhil-build-{args.id}")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(mode=0o700)
+    started = time.monotonic()
+    try:
+        for name, data in files.items():
+            (work / name).write_bytes(data)
+        raw, timed_out, failed = b"", False, False
+        deadline = time.monotonic() + BUILD_SECONDS
+        for step in steps:
+            proc = subprocess.Popen(
+                sandbox_command(str(work), str(TOOLCHAIN_DIR), ["/toolchain/bin/" + step[0], *step[1:]]),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            try:
+                part, _ = proc.communicate(timeout=max(1.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                part, _ = proc.communicate()
+                timed_out = True
+            raw += part
+            if timed_out or proc.returncode != 0:
+                failed = True
+                break
+        log = _no_addr(raw.decode("utf-8", "replace"))[-12000:]
+        out: dict = {
+            "ok": False,
+            "stage": "compile",
+            "command": " ".join(command),
+            "log": log,
+            "seconds": round(time.monotonic() - started, 2),
+        }
+        elf = work / "out.elf"
+        if timed_out:
+            out["error"] = f"the build took more than {BUILD_SECONDS} s"
+        elif failed or not elf.is_file():
+            out["error"] = "the compiler refused the sources"
+        elif elf.is_symlink() or elf.stat().st_size > 2_000_000:
+            out["error"] = "the ELF is larger than 2 MB"
+        else:
+            data = elf.read_bytes()
+            held = initialised_data_bytes(data) if args.board in BUILD_FLASH_BOOT else 0
+            if held:
+                out["error"] = (
+                    f"{held} bytes of initialised variables (.data): this board starts from flash and the bench's linker "
+                    "script, the hello's, has no section to hold their initial values. Make them const, set them in code, "
+                    "or compile locally with your own linker script and startup. A library call can bring such data with "
+                    "it (sqrtf does, through errno)."
+                )
+            else:
+                out.update({"ok": True, "elf_bytes": len(data), "elf_base64": base64.b64encode(data).decode()})
+                out.pop("stage")
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="cloudhil-pi-runner")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -564,9 +1031,25 @@ def main() -> None:
     lf.add_argument("--uart-seconds", type=float, default=0.8)
     le = sub.add_parser("lpc-erase")
     le.add_argument("--serial", required=True)
+    sub.add_parser("info")
+    tc = sub.add_parser("toolchain")
+    tc.add_argument("--install", action="store_true")
+    sub.add_parser("toolchain-fetch")
+    bd = sub.add_parser("build")
+    bd.add_argument("--id", required=True)
+    bd.add_argument("--board", required=True)
+    bd.add_argument("--opt", default="-Os")
     args = p.parse_args()
     try:
-        if args.cmd == "n6-ram":
+        if args.cmd == "info":
+            print(json.dumps(cmd_info(args)))
+        elif args.cmd == "toolchain":
+            print(json.dumps(cmd_toolchain(args)))
+        elif args.cmd == "toolchain-fetch":
+            print(json.dumps(cmd_toolchain_fetch(args)))
+        elif args.cmd == "build":
+            print(json.dumps(cmd_build(args)))
+        elif args.cmd == "n6-ram":
             print(json.dumps(cmd_n6(args)))
         elif args.cmd == "n6-erase":
             print(json.dumps(cmd_n6_erase(args)))
@@ -581,7 +1064,7 @@ def main() -> None:
     except SystemExit:
         raise
     except Exception as e:
-        print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}))
+        print(json.dumps({"ok": False, "error": _no_addr(f"{type(e).__name__}: {str(e)[:300]}")}))
         sys.exit(1)
 
 

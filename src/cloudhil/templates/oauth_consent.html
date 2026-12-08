@@ -9,10 +9,10 @@
   <p class="lede"><strong>{{ app_name }}</strong> wants permission to list benches and flash ELFs you compiled onto the real STM32 / LPC boards at cloudhil.com.</p>
   <ul class="benefits">
     <li>Read public bench status.</li>
-    <li>Flash a pre-built ELF (a run of at most 20&nbsp;s, then erase). Flashing is free, no voucher; one run at a time on the bench.</li>
+    <li>Flash a pre-built ELF (a run of at most 20&nbsp;s, then erase). Flashing is free; one run at a time on the bench.</li>
     <li>Read job results (mailbox NNOK, UART) for flashes this connection starts.</li>
   </ul>
-  <p class="note">Cloudhil never compiles. Redirect after allow: the host of the callback URL is shown by your browser. Privacy: <a href="/privacy">/privacy</a>.</p>
+  <p class="note">Redirect after allow: the host of the callback URL is shown by your browser. Privacy: <a href="/privacy">/privacy</a>.</p>
   <form method="post" action="/oauth/authorize">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="client_id" value="{{ client_id }}">

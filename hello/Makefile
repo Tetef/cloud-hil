@@ -1,4 +1,4 @@
-# Compile on your machine (or the VPS). Never on the Pi. No prebuilt ELF.
+# Same recipe as the build on the bench host. No prebuilt ELF.
 CC := arm-none-eabi-gcc
 COMMON := -mthumb -ffreestanding -nostdlib -Os -Wall
 

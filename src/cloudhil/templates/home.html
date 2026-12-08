@@ -14,11 +14,11 @@
       {% if lang == 'fr' %}
       <p class="eyebrow">HIL dans le cloud · Pas un simulateur</p>
       <h1>Votre agent code en quelques minutes. N’attendez pas la carte pendant des jours.</h1>
-      <p class="lead">Avec l’IA, écrire un firmware ne prend presque plus rien. Le goulot d’étranglement, c’est la carte : il faut l’acheter et attendre sa livraison. Cloudhil donne à votre agent quatre vraies cartes, tout de suite : compilez chez vous, envoyez l’ELF, lisez la sortie série en moins d’une minute.</p>
+      <p class="lead">Avec l’IA, écrire un firmware ne prend presque plus rien. Le goulot d’étranglement, c’est la carte : il faut l’acheter et attendre sa livraison. Cloudhil donne à votre agent quatre vraies cartes, tout de suite et gratuitement : compilez chez vous (ou envoyez les sources C, le banc les compile), envoyez l’ELF, lisez la sortie série en moins d’une minute.</p>
       {% else %}
       <p class="eyebrow">HIL in the cloud · Not a simulator</p>
       <h1>Your agent codes in minutes. Don’t wait days for the board.</h1>
-      <p class="lead">With AI, writing firmware costs next to nothing. The bottleneck is now the board: it has to be bought, then shipped. Cloudhil gives your agent four real boards right now: compile locally, send the ELF, read the serial output in under a minute.</p>
+      <p class="lead">With AI, writing firmware costs next to nothing. The bottleneck is now the board: it has to be bought, then shipped. Cloudhil gives your agent four real boards right now, for free: compile locally (or send the C sources and the bench builds them), send the ELF, read the serial output in under a minute.</p>
       {% endif %}
       <div data-aud="humans">
         <p class="lead"><strong>{% if lang == 'fr' %}Le plus simple : demandez à votre agent d’utiliser cloudhil.tech.{% else %}The simplest way: ask your coding agent to use cloudhil.tech.{% endif %}</strong></p>
@@ -81,7 +81,7 @@
       <article class="card">
         <span class="tag">Cloudhil</span>
         <h3>{% if lang == 'fr' %}La carte est déjà là{% else %}The board is already there{% endif %}</h3>
-        <p>{% if lang == 'fr' %}Quatre cartes réelles sont branchées et joignables en HTTPS. Le premier essai part tout de suite, et le résultat revient en moins d’une minute. Vous évaluez une puce avant de l’acheter.{% else %}Four real boards are wired up and reachable over HTTPS. The first run starts right away, and the result is back in under a minute. You evaluate a chip before you buy it.{% endif %}</p>
+        <p>{% if lang == 'fr' %}Quatre cartes réelles sont branchées et joignables en HTTPS. Le premier essai part tout de suite, et le résultat revient en moins d’une minute. C’est gratuit : rien à acheter, rien à attendre. Vous évaluez une puce avant de l’acheter.{% else %}Four real boards are wired up and reachable over HTTPS. The first run starts right away, and the result is back in under a minute. It is free: nothing to buy, nothing to wait for. You evaluate a chip before you buy it.{% endif %}</p>
       </article>
     </div>
     <p class="proof">{% if lang == 'fr' %}Notre propre essai du 8 décembre 2026 : une seule phrase donnée à un agent, « Mesure le temps de calcul d’une FFT 1024 points sur STM32N6 avec cloudhil.tech », et une mesure sur la vraie carte en trois essais, sans rien acheter. La limite : un essai dure au plus 20 secondes ; c’est fait pour un premier test ou une mesure, pas pour la mise au point d’un produit entier.{% else %}Our own test on 8 December 2026: one sentence given to an agent, “Measure the time of a 1024-point FFT on STM32N6 with cloudhil.tech”, and a measurement on the real board in three runs, with nothing bought. The limit: a run lasts at most 20 seconds; it is made for a first test or a measurement, not for bringing up a whole product.{% endif %}</p>
@@ -117,7 +117,7 @@
     <div class="steps">
       <div class="step">
         <h3>{% if lang == 'fr' %}Compiler{% else %}Compile{% endif %}</h3>
-        <p>{% if lang == 'fr' %}arm-none-eabi-gcc sur votre machine. Cloudhil ne compile pas.{% else %}arm-none-eabi-gcc on your machine. Cloudhil never compiles.{% endif %}</p>
+        <p>{% if lang == 'fr' %}arm-none-eabi-gcc sur votre machine, de préférence. Sans compilateur, envoyez les sources C : le banc les compile.{% else %}arm-none-eabi-gcc on your machine, preferably. With no compiler, send the C sources and the bench builds them.{% endif %}</p>
       </div>
       <div class="step">
         <h3>{% if lang == 'fr' %}Envoyer l’ELF{% else %}Send the ELF{% endif %}</h3>
@@ -139,9 +139,9 @@
     </div>
     <div class="cards c3">
       <a class="card" href="/install.md"><span class="tag">MCP</span><h3>https://cloudhil.com/mcp</h3><p>{% if lang == 'fr' %}Connecteur HTTP pour Claude et les autres clients MCP. La recette est dans install.md.{% else %}HTTP connector for Claude and other MCP clients. The recipe is in install.md.{% endif %}</p><span class="go">install.md</span></a>
-      <a class="card" href="/AGENTS.md"><span class="tag">AGENTS.md</span><h3>AGENTS.md</h3><p>{% if lang == 'fr' %}La recette à coller dans le projet.{% else %}The recipe to paste into the project.{% endif %}</p><span class="go">AGENTS.md</span></a>
+      <a class="card" href="/AGENTS.md"><span class="tag">AGENTS.md</span><h3>AGENTS.md</h3><p>{% if lang == 'fr' %}La recette complète pour un agent.{% else %}The full recipe for an agent.{% endif %}</p><span class="go">AGENTS.md</span></a>
       <a class="card" href="/SKILL.md"><span class="tag">SKILL.md</span><h3>SKILL.md</h3><p>{% if lang == 'fr' %}Le geste court : compiler, flasher, lire.{% else %}The short move: compile, flash, read.{% endif %}</p><span class="go">SKILL.md</span></a>
-      <a class="card" href="/quickstart"><span class="tag">{% if lang == 'fr' %}Gratuit{% else %}Free{% endif %}</span><h3>{% if lang == 'fr' %}Limites{% else %}Limits{% endif %}</h3><p>{% if lang == 'fr' %}Sans bon ni paiement ; une seule exécution à la fois sur le banc.{% else %}No voucher, no payment; one run at a time on the bench.{% endif %}</p><span class="go">quickstart</span></a>
+      <a class="card" href="/quickstart"><span class="tag">{% if lang == 'fr' %}Gratuit{% else %}Free{% endif %}</span><h3>{% if lang == 'fr' %}Limites{% else %}Limits{% endif %}</h3><p>{% if lang == 'fr' %}Sans paiement ; une seule exécution à la fois sur le banc.{% else %}No payment; one run at a time on the bench.{% endif %}</p><span class="go">quickstart</span></a>
     </div>
   </div>
 </section>
@@ -170,18 +170,18 @@
  ['Un agent IA peut le piloter seul', 'Oui', 'Non, il faut quelqu’un au banc', 'Oui : API HTTP et connecteur MCP'],
  ['Durée d’un essai', 'Illimitée', 'Illimitée', '20 secondes au plus'],
  ['Débogage pas à pas (GDB, SWD)', 'Oui', 'Oui', 'Non : sortie série et verdict seulement'],
- ['Coût', 'Gratuit ou abonnement', 'Prix de la carte et de la sonde', 'Gratuit, sans bon ; une seule exécution à la fois sur le banc'],
+ ['Coût', 'Gratuit ou abonnement', 'Prix de la carte et de la sonde', 'Gratuit ; une seule exécution à la fois sur le banc'],
 ] %}
 {% set faq = [
- ['Qu’est-ce que Cloudhil ?', 'Cloudhil est un banc de test matériel à distance (hardware-in-the-loop). Vous compilez votre firmware chez vous, vous envoyez le fichier ELF ou BIN, il tourne sur une vraie carte STM32 ou LPC et vous lisez la sortie série et le verdict en moins d’une minute.'],
+ ['Qu’est-ce que Cloudhil ?', 'Cloudhil est un banc de test matériel à distance (hardware-in-the-loop). Vous compilez votre firmware chez vous (ou vous envoyez les sources C, que le banc compile), vous envoyez le fichier ELF ou BIN, il tourne sur une vraie carte STM32 ou LPC et vous lisez la sortie série et le verdict en moins d’une minute.'],
  ['Est-ce un simulateur ?', 'Non. Le firmware tourne sur le microcontrôleur réel, puis la carte est effacée. Renode, Wokwi et QEMU exécutent le code sur un modèle logiciel ; Cloudhil l’exécute sur le silicium.'],
  ['Quand préférer un simulateur ?', 'Pour des essais longs, du débogage pas à pas ou une intégration continue à gros volume. Cloudhil sert à confirmer sur du vrai matériel ce que le simulateur ne garantit pas : périphériques, horloges, FPU, performances DSP ou TinyML.'],
  ['Quelles cartes sont disponibles ?', 'Quatre cartes d’évaluation STM32 et LPC, dont une NUCLEO-N657X0-Q (Cortex-M55) et une Nucleo-F429ZI (Cortex-M4). La liste et l’état de chaque banc sont affichés en direct sur cette page.'],
  ['Comment le banc est-il installé ?', 'Quatre cartes de développement sont branchées en USB, par leur sonde de débogage, à un Raspberry Pi. Ce Raspberry Pi est relié au serveur qui sert ce site. Quand vous envoyez un firmware, le serveur le vérifie, le transmet au Raspberry Pi, qui programme la carte, lit la sortie série et le résultat, puis efface la carte.'],
- ['Qui compile ?', 'Vous, ou votre agent, en local avec arm-none-eabi-gcc. Cloudhil ne compile pas : il reçoit uniquement un ELF ou un BIN déjà construit.'],
+ ['Qui compile ?', 'Vous, ou votre agent, en local avec arm-none-eabi-gcc : c’est préférable (plus rapide, vous choisissez vos options, vos sources restent chez vous). Sans compilateur, envoyez les sources C et le banc les compile.'],
  ['Comment un agent IA utilise-t-il Cloudhil ?', 'Par le connecteur MCP https://cloudhil.com/mcp ou par l’API HTTP (POST /api/v1/jobs/flash). La recette complète est dans install.md, AGENTS.md et SKILL.md. Aucun humain n’est nécessaire au banc.'],
  ['Combien de temps dure un essai ?', 'Le firmware tourne au plus 20 secondes sur la carte. Le résultat revient en 10 à 35 secondes environ pour un essai de 2 secondes, et en moins d’une minute pour un essai complet de 20 secondes (mesuré le 17 novembre 2026 sur les quatre cartes : 8 à 36 s et 32 à 44 s). Ensuite la carte est arrêtée et effacée. C’est un essai court, pas une trempe longue.'],
- ['Combien ça coûte ?', 'Rien : c’est gratuit, sans bon ni paiement. Une seule exécution à la fois sur le banc, qui compte quatre vraies cartes. Un banc éteint répond 503 et n’est pas compté.'],
+ ['Combien ça coûte ?', 'Rien : c’est gratuit, sans paiement. Une seule exécution à la fois sur le banc, qui compte quatre vraies cartes. Un banc éteint répond 503 et n’est pas compté.'],
  ['Mon firmware est-il conservé ?', 'Non. La carte est effacée après chaque essai. N’envoyez pas de secrets dans un firmware ; les journaux ne gardent que des adresses IP et des e-mails hachés.'],
  ['Qu’est-ce qui est interdit ?', 'Programmer les option bytes, RDP, OTP ou les zones de configuration protégées ; ouvrir une session GDB, SWD ou SSH. Ces images sont refusées avec une erreur 400.'],
 ] %}
@@ -196,18 +196,18 @@
  ['An AI agent can drive it alone', 'Yes', 'No, someone must be at the bench', 'Yes: HTTP API and MCP connector'],
  ['Run length', 'Unlimited', 'Unlimited', '20 seconds at most'],
  ['Step debugging (GDB, SWD)', 'Yes', 'Yes', 'No: serial output and verdict only'],
- ['Cost', 'Free or subscription', 'Price of board and probe', 'Free, no voucher; one run at a time on the bench'],
+ ['Cost', 'Free or subscription', 'Price of board and probe', 'Free; one run at a time on the bench'],
 ] %}
 {% set faq = [
- ['What is Cloudhil?', 'Cloudhil is a remote hardware-in-the-loop test bench. You compile your firmware locally, send the ELF or BIN file, it runs on a real STM32 or LPC board, and you read serial output and a pass/fail verdict in under a minute.'],
+ ['What is Cloudhil?', 'Cloudhil is a remote hardware-in-the-loop test bench. You compile your firmware locally (or send the C sources and the bench builds them), send the ELF or BIN file, it runs on a real STM32 or LPC board, and you read serial output and a pass/fail verdict in under a minute.'],
  ['Is this a simulator?', 'No. The firmware runs on the real microcontroller, then the board is erased. Renode, Wokwi and QEMU run code on a software model; Cloudhil runs it on silicon.'],
  ['When is a simulator the better choice?', 'For long runs, step debugging, or high-volume continuous integration. Cloudhil is for confirming on real hardware what a simulator cannot guarantee: peripherals, clocks, FPU, DSP or TinyML performance.'],
  ['Which boards are available?', 'Four STM32 and LPC evaluation boards, including a NUCLEO-N657X0-Q (Cortex-M55) and a Nucleo-F429ZI (Cortex-M4). The list and the live state of each bench are shown on this page.'],
  ['How is the bench set up?', 'Four development boards are plugged over USB, through their debug probe, into a Raspberry Pi. That Raspberry Pi is linked to the server that serves this site. When you send a firmware, the server checks it and passes it to the Raspberry Pi, which programs the board, reads the serial output and the result, then erases the board.'],
- ['Who compiles?', 'You, or your agent, locally with arm-none-eabi-gcc. Cloudhil does not compile: it only accepts a pre-built ELF or BIN.'],
+ ['Who compiles?', 'You, or your agent, locally with arm-none-eabi-gcc: it is better (faster, you choose your flags, your sources stay with you). With no compiler, send the C sources and the bench builds them.'],
  ['How does an AI agent use Cloudhil?', 'Through the MCP connector at https://cloudhil.com/mcp or the HTTP API (POST /api/v1/jobs/flash). The full recipe is in install.md, AGENTS.md and SKILL.md. No human is needed at the bench.'],
  ['How long does a run last?', 'The run lasts at most 20 seconds on the board. The result comes back in about 10 to 35 seconds for a 2-second run and in under a minute for a full 20-second run (measured 2026-11-17 on the four boards: 8 to 36 s and 32 to 44 s). Then the board is halted and erased. It is a smoke test, not a long soak.'],
- ['How much does it cost?', 'Nothing: it is free, with no voucher and no payment. One run at a time on the bench, which has four real boards. A bench that is down returns 503 and is not counted.'],
+ ['How much does it cost?', 'Nothing: it is free, with no payment. One run at a time on the bench, which has four real boards. A bench that is down returns 503 and is not counted.'],
  ['Is my firmware kept?', 'No. The board is erased after every run. Do not put secrets in firmware; logs keep only hashed IP addresses and hashed emails.'],
  ['What is not allowed?', 'Programming option bytes, RDP, OTP or protected configuration areas; opening a GDB, SWD or SSH session. Such images are rejected with a 400 error.'],
 ] %}

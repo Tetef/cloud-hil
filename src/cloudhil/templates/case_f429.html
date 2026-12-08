@@ -51,7 +51,7 @@
         <tr><th>{% if fr %}Même source sur un STM32H735{% else %}Same source on an STM32H735{% endif %}</th><td>{% if fr %}Troisième essai, le 19 novembre, sur un Cortex-M7 : mêmes résultats de calcul, CRC-32 en 491 668 cycles, FIR en 6 581 985 cycles, soit 3,6 fois plus que sur le F429 (<a href="#h7">voir plus bas</a>). Le 22 novembre, avec les tableaux déplacés en DTCM, le FIR prend le même nombre de cycles (<a href="#dtcm">quatrième essai</a>).{% else %}Third run, on 19 November, on a Cortex-M7: same computed results, CRC-32 in 491,668 cycles, FIR in 6,581,985 cycles, 3.6 times more than on the F429 (<a href="#h7">see below</a>). On 22 November, with the arrays moved to DTCM, the FIR takes the same number of cycles (<a href="#dtcm">fourth run</a>).{% endif %}</td></tr>
       </tbody>
     </table>
-    <p>{% if fr %}L'essai a été lancé par l'équipe Cloudhil, avec l'API publique, une clé d'agent et un bon obtenus comme n'importe quel utilisateur.{% else %}The run was launched by the Cloudhil team, through the public API, with an agent key and a voucher obtained like any user.{% endif %}</p>
+    <p>{% if fr %}L'essai a été lancé par l'équipe Cloudhil, avec l'API publique, comme n'importe quel utilisateur.{% else %}The run was launched by the Cloudhil team, through the public API, like any user.{% endif %}</p>
 
     <h2>{% if fr %}Ce que fait le firmware{% else %}What the firmware does{% endif %}</h2>
     <ul>
@@ -72,9 +72,8 @@ arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -fno-builtin \
   -T f4.ld -DMAILBOX=0x2002FF00 -DRCC_TIM2EN_REG=0x40023840u \
   -o f4.elf bench.c
 curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
-  -H 'Authorization: Bearer ch_…' \
-  -F board=nucleo-f4 -F firmware=@f4.elf -F voucher=pwpv_… -F uart_seconds=2</pre></div>
-    <p>{% if fr %}La clé <code>ch_…</code> et le bon <code>pwpv_…</code> s'obtiennent comme dans le <a href="/fr/quickstart">démarrage rapide</a>. Depuis décembre 2026, aucun bon n'est nécessaire pour flasher : le champ <code>voucher</code> ci-dessous est obsolète et ignoré.{% else %}The <code>ch_…</code> key and the <code>pwpv_…</code> voucher are obtained as in the <a href="/quickstart">quick start</a>. Since December 2026 no voucher is needed to flash: the <code>voucher</code> field below is deprecated and ignored.{% endif %}</p>
+  -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2</pre></div>
+    <p>{% if fr %}La commande d'envoi est celle du <a href="/fr/quickstart">démarrage rapide</a> : ni compte ni clé. Les mesures de cette page ont été faites avec une clé d'API, qui reste facultative.{% else %}The upload command is the one of the <a href="/quickstart">quick start</a>: no account and no key. The measurements on this page were made with an API key, which is still optional.{% endif %}</p>
 
     <h2>{% if fr %}La réponse du banc{% else %}What the bench returned{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>job {{ job }}</span></div>
@@ -151,8 +150,7 @@ arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -fno-builtin \
   -T h7.ld -DMAILBOX=0x2001FF00 -DRCC_TIM2EN_REG=0x580244E8u \
   -o h7.elf bench.c
 curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
-  -H 'Authorization: Bearer ch_…' \
-  -F board=disco-h7 -F firmware=@h7.elf -F voucher=pwpv_… -F uart_seconds=2</pre></div>
+  -F board=disco-h7 -F firmware=@h7.elf -F uart_seconds=2</pre></div>
     <div class="code"><div class="bar"><i></i><span>job {{ job3 }}</span></div>
     <pre>"summary": {
   "verdict": "pass",
@@ -239,7 +237,7 @@ curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
     <div class="band">
       <div>
         <h2>{% if fr %}Refaire cet essai{% else %}Run it yourself{% endif %}</h2>
-        <p>{% if fr %}Une clé d'agent, puis les commandes ci-dessus (plus de bon depuis décembre 2026).{% else %}An agent key, then the commands above (no voucher since December 2026).{% endif %}</p>
+        <p>{% if fr %}Les commandes ci-dessus, sans compte ni clé.{% else %}The commands above, with no account and no key.{% endif %}</p>
       </div>
       <a class="btn btn-primary" href="{% if fr %}/fr{% endif %}/quickstart">{% if fr %}Démarrage rapide{% else %}Quick start{% endif %}</a>
     </div>

@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from cloudhil import app as appmod, store  # noqa: E402
 from cloudhil.app import app  # noqa: E402
 
-OLD_VOUCHER = "pwpv_OldClientStillSendsThis99"
+OLD_VOUCHER = "oldv_OldClientStillSendsThis99"
 _REAL_RUN = subprocess.run
 TRACE: list[str] = []
 _KEYS = [0]
