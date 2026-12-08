@@ -142,6 +142,22 @@ def test_an_invited_key_counts_from_an_excluded_address(tmp_path):
     assert any("shorter than 8" in s for s in excl["skipped"])
 
 
+def test_a_key_seen_at_an_excluded_place_is_ours_until_invited(tmp_path):
+    office = "203.0.113.40"
+    _line("m1", key="a" * 64, ip=office)             # at the excluded place
+    _line("m2", key="a" * 64, ip="198.51.100.77")    # same key from a phone: still ours
+    _line("z1", key="b" * 64, ip="198.51.100.78")    # a stranger, never seen at an excluded place
+    local = tmp_path / "local.toml"
+    local.write_text(f'[[exclude]]\nip = "{office}"\nreason = "office"\n')
+    rep = _report(files=[usage.EXCLUSIONS, local])
+    assert rep["outside_users"] == 1 and [u["identity"] for u in rep["users"]] == ["key:bbbbbbbb"]
+    assert sorted(e["reason"] for e in rep["excluded"]) == ["ip: office", usage.SEEN_AT_EXCLUDED]
+    invited = tmp_path / "includes.toml"
+    invited.write_text('[[include]]\nkey = "aaaaaaaa"\nreason = "a colleague, said the owner"\n')
+    rep = _report(files=[usage.EXCLUSIONS, local, invited])
+    assert rep["outside_users"] == 2 and rep["counted_flashes"] == 3 and not rep["excluded"]
+
+
 def test_the_invited_list_is_a_local_file_that_is_never_committed():
     assert usage.INCLUSIONS_LOCAL.name == "usage-includes.local.toml"
     assert "config/usage-includes.local.toml" in (REPO / ".gitignore").read_text(encoding="utf-8")

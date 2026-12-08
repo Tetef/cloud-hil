@@ -271,6 +271,25 @@ def why_excluded(row: dict, excl: dict) -> str | None:
     return None
 
 
+def keys_seen_at_excluded_places(rows: list[dict], excl: dict) -> set[str]:
+    """Keys that flashed at least once from an excluded address or network.
+
+    Such a key is ours until someone vouches for it: the owner on another network
+    (a phone, a hotel) would otherwise be counted as an outside user. A key listed
+    under ``[[include]]`` is never in this set.
+    """
+    seen: set[str] = set()
+    for row in rows:
+        if not row["key"] or why_included(row, excl):
+            continue
+        if row["ip"] in excl["ip_hashes"] or row["scope"] in excl["scopes"]:
+            seen.add(row["key"])
+    return seen
+
+
+SEEN_AT_EXCLUDED = "key: also used from an excluded address"
+
+
 def identity(row: dict) -> str:
     """API key, else Pay With Prompt voucher, else address. Truncated for display."""
     if row["key"]:
@@ -282,7 +301,10 @@ def identity(row: dict) -> str:
     return "unidentified"
 
 
-def report(rows: list[dict], excl: dict) -> dict:
+def report(rows: list[dict], excl: dict, ours: set[str] | None = None) -> dict:
+    """`ours`: keys seen at an excluded place over a longer period than `rows` (see totals)."""
+    if ours is None:
+        ours = keys_seen_at_excluded_places(rows, excl)
     users: dict[str, dict] = {}
     excluded: dict[tuple[str, str], int] = {}
     failed = 0
@@ -296,6 +318,8 @@ def report(rows: list[dict], excl: dict) -> dict:
         ok_total += 1
         ident = identity(row)
         reason = why_excluded(row, excl)
+        if not reason and row["key"] and row["key"] in ours:
+            reason = SEEN_AT_EXCLUDED
         if reason:
             excluded[(ident, reason)] = excluded.get((ident, reason), 0) + 1
             continue
@@ -334,12 +358,17 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     seen: dict[str, int] = {}
     monday = dt.datetime.fromtimestamp(since, PARIS).date()
     monday -= dt.timedelta(days=monday.weekday())
+    first_iso = monday.isocalendar()
+    _, period_start, _ = week_bounds(f"{first_iso.year}-W{first_iso.week:02d}")
+    # Over the whole period, not week by week: a key seen at an excluded place in one
+    # week is still ours when it flashes from elsewhere in another.
+    ours = keys_seen_at_excluded_places(flash_rows(conn, period_start, now + 1), excl)
     for _ in range(MAX_WEEKS):
         iso = monday.isocalendar()
         label, start, end = week_bounds(f"{iso.year}-W{iso.week:02d}")
         if start > now:
             break
-        rep = report(flash_rows(conn, start, end), excl)
+        rep = report(flash_rows(conn, start, end), excl, ours)
         idents = {u["identity"] for u in rep["users"]}
         weeks.append(
             {
