@@ -690,6 +690,22 @@ def _api_error(status: int, code: str, message: str, hint: str | None = None, **
     raise HTTPException(status_code=status, detail=detail)
 
 
+def _set_aside_refusal(board: str) -> None:
+    """503 for a board that is given to nobody right now. The code and the message are the ones
+    callers already know; the hint names the boards that take a flash now, so that an agent can
+    go on with another board instead of stopping there."""
+    reason = store.board_quarantine_reason(board) or ""
+    try:
+        ready = [b["id"] for b in _boards_live() if b.get("state") == "ready" and b["id"] != board]
+    except Exception:  # noqa: BLE001  the refusal itself must not fail on the list
+        ready = []
+    hint = ("Ready now: " + ", ".join(ready) + "." if ready else "No other board is ready right now.")
+    hint += " GET /api/v1/boards gives the live state."
+    if reason.startswith(_RECHECK_REASONS):
+        hint += " The service tries this board again by itself every ten minutes."
+    _api_error(503, "BOARD_QUARANTINED", "board quarantined after debug loss", hint=hint, ready_boards=ready)
+
+
 def _ensure_hello_elfs() -> None:
     """Build official NNOK hellos on the VPS if missing (not on the Pi)."""
     try:
@@ -1000,7 +1016,7 @@ N6 erase: AXISRAM used by the job is zeroed, then a probe reset. F4: the written
 
 Optional feedback: agents may write product feedback in waitlist `note` (POST /api/v1/waitlist, kind=agent, no Bearer). What you flashed, pass/fail, missing silicon, API friction. Max 500 chars. Do not send firmware or secrets.
 
-Errors: HTTP JSON {detail:{code,message}} (hint is present when relevant). RATE_LIMIT 429 (60/60s/IP); BOARD_BUSY 409 session / 429 flash lock; ELF_REJECTED 400; BOARD_QUARANTINED 503; HOST_UNREACHABLE 503.
+Errors: HTTP JSON {detail:{code,message}} (hint is present when relevant). RATE_LIMIT 429 (60/60s/IP); BOARD_BUSY 409 session / 429 flash lock; ELF_REJECTED 400; BOARD_QUARANTINED 503 (detail.ready_boards: the boards ready now); HOST_UNREACHABLE 503.
 20s run window (not the round trip) = smoke / short benchmark, not long USB/network/TinyML init. Hello ELFs: GET /hello/{board}.elf . Status: GET /api/v1/status (probe timestamp, last anonymized job, queue).
 
 Flashing is free; one run at a time on the bench.
@@ -2501,7 +2517,7 @@ def _build_from_sources(request: Request, board: str, uploads, optimize: str) ->
         _api_error(400, "SOURCE_REJECTED", "optimize is one of " + " ".join(o[1:] for o in BUILD_OPT))
     files = _read_sources(uploads)
     if store.board_quarantine_reason(board):
-        _api_error(503, "BOARD_QUARANTINED", "board quarantined after debug loss")
+        _set_aside_refusal(board)
     if not _flash_lock.acquire(timeout=_FLASH_LOCK_WAIT):
         _api_error(429, "BOARD_BUSY", "flash bench busy", cause=_failure_cause("busy", None))
     try:
@@ -2917,7 +2933,7 @@ def _flash(
         raise HTTPException(400, "no caches option on this board")
     qreason = store.board_quarantine_reason(board)
     if qreason:
-        _api_error(503, "BOARD_QUARANTINED", "board quarantined after debug loss")
+        _set_aside_refusal(board)
     data = firmware.file.read(2_000_001)
     if not data or len(data) > 2_000_000:
         _api_error(400, "ELF_REJECTED", "firmware 1 B .. 2 MiB")

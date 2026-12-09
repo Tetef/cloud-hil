@@ -241,7 +241,7 @@ Flashing is free. There is no payment step.
 
 No account and no key: send the ELF and the board id to `POST /api/v1/jobs/flash`. There is nothing to create, so you do not need to ask your human for permission to create anything.
 
-One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later. A board still held by the previous run (its erase is not over, or another caller's session) answers 409 `BOARD_BUSY` with the reason and `retry_after_s`: wait that long, or flash another board.
+One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later. A board still held by the previous run (its erase is not over, or another caller's session) answers 409 `BOARD_BUSY` with the reason and `retry_after_s`: wait that long, or flash another board. A board the service has set aside (its debug link was lost) answers 503 `BOARD_QUARANTINED`: `detail.ready_boards` names the boards that take a flash right now, so flash one of those instead.
 
 Old clients that still send a `voucher` field are fine: it is deprecated, accepted and ignored.
 
