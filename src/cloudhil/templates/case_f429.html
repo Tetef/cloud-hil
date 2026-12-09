@@ -25,7 +25,7 @@
 ] %}
 {% endif %}
 {% block title %}{% if fr %}Cas réel : un CRC-32 et un filtre FIR testés sur un vrai STM32F429, sans carte — Cloudhil{% else %}Real case: a CRC-32 and a FIR filter tested on a real STM32F429, remotely — Cloudhil{% endif %}{% endblock %}
-{% block description %}{% if fr %}Un firmware de 412 octets compilé en local, envoyé par HTTPS, exécuté sur une vraie NUCLEO-F429ZI : résultat en 86 secondes, CRC-32 de 8 Ko en 507 926 cycles. Essai {{ job }}, commandes et source fournis.{% else %}A 412-byte firmware compiled locally, sent over HTTPS, run on a real NUCLEO-F429ZI: result in 86 seconds, CRC-32 of 8 KiB in 507,926 cycles. Run {{ job }}, commands and source included.{% endif %}{% endblock %}
+{% block description %}{% if fr %}Un firmware de 412 octets compilé en local, envoyé par HTTPS, exécuté sur une vraie NUCLEO-F429ZI : résultat en 86 secondes, CRC-32 de 8 Kio en 507 926 cycles. Essai {{ job }}, commandes et source fournis.{% else %}A 412-byte firmware compiled locally, sent over HTTPS, run on a real NUCLEO-F429ZI: result in 86 seconds, CRC-32 of 8 KiB in 507,926 cycles. Run {{ job }}, commands and source included.{% endif %}{% endblock %}
 {% block ogtitle %}{% if fr %}Cas réel : un firmware testé sur un vrai STM32F429, sans carte{% else %}Real case: firmware tested on a real STM32F429, remotely{% endif %}{% endblock %}
 {% block ogdesc %}{% if fr %}Essai {{ job }} : 86 secondes de l'envoi au résultat, mesuré sur la puce.{% else %}Run {{ job }}: 86 seconds from upload to result, measured on the chip.{% endif %}{% endblock %}
 {% block body %}
@@ -33,7 +33,7 @@
   <div class="wrap">
     <p class="eyebrow">{% if fr %}Cas réel · essai {{ job }}{% else %}Real case · run {{ job }}{% endif %}</p>
     <h1>{% if fr %}Un CRC-32 et un filtre FIR testés sur un vrai STM32F429, sans carte sur le bureau{% else %}A CRC-32 and a FIR filter tested on a real STM32F429, with no board on the desk{% endif %}</h1>
-    <p class="lead">{% if fr %}Le 16 novembre 2026, un agent IA a compilé un firmware de 412 octets, l'a envoyé à Cloudhil par une requête HTTPS et a reçu 86 secondes plus tard le résultat mesuré sur une vraie NUCLEO-F429ZI. Les deux calculs sont justes, et le CRC-32 de 8 Ko a pris 507 926 cycles.{% else %}On 16 November 2026, an AI agent compiled a 412-byte firmware, sent it to Cloudhil in one HTTPS request, and 86 seconds later received the result measured on a real NUCLEO-F429ZI. Both computations are correct, and the CRC-32 of 8 KiB took 507,926 cycles.{% endif %}</p>
+    <p class="lead">{% if fr %}Le 16 novembre 2026, un agent IA a compilé un firmware de 412 octets, l'a envoyé à Cloudhil par une requête HTTPS et a reçu 86 secondes plus tard le résultat mesuré sur une vraie NUCLEO-F429ZI. Les deux calculs sont justes, et le CRC-32 de 8 Kio a pris 507 926 cycles.{% else %}On 16 November 2026, an AI agent compiled a 412-byte firmware, sent it to Cloudhil in one HTTPS request, and 86 seconds later received the result measured on a real NUCLEO-F429ZI. Both computations are correct, and the CRC-32 of 8 KiB took 507,926 cycles.{% endif %}</p>
   </div>
 </section>
 <section>
@@ -101,7 +101,7 @@ curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
       <li><code>nn_out[2]</code> = <code>0x0007c016</code> = 507 926 {% if fr %}ticks de TIM2 pour le CRC-32.{% else %}TIM2 ticks for the CRC-32.{% endif %}</li>
       <li><code>erased</code> {% if fr %}confirme que la carte a été effacée après la lecture.{% else %}confirms the board was erased after the read.{% endif %}</li>
     </ul>
-    <p>{% if fr %}Après un redémarrage, le STM32F429 tourne sur son oscillateur interne à 16 MHz et le timer reçoit la même horloge que le processeur : un tick vaut un cycle.{% else %}After reset, the STM32F429 runs from its 16 MHz internal oscillator and the timer gets the same clock as the CPU: one tick is one cycle.{% endif %}</p>
+    <p>{% if fr %}Après une réinitialisation, le STM32F429 tourne sur son oscillateur interne à 16 MHz et le timer reçoit la même horloge que le processeur : un tick vaut un cycle.{% else %}After reset, the STM32F429 runs from its 16 MHz internal oscillator and the timer gets the same clock as the CPU: one tick is one cycle.{% endif %}</p>
 
     <h2>{% if fr %}Ce que l'essai a révélé{% else %}What the run exposed{% endif %}</h2>
     <p>{% if fr %}<code>nn_out[0]</code> devait donner la durée du FIR. Il vaut 3 ticks, ce qui est impossible pour 258 000 multiplications. Le résultat du FIR est juste, c'est la mesure qui est fausse : en <code>-O2</code>, le compilateur a déplacé l'appel du filtre avant la première lecture du timer, parce que la fonction n'a aucun effet de bord.{% else %}<code>nn_out[0]</code> was meant to hold the FIR duration. It reads 3 ticks, which is impossible for 258,000 multiplications. The FIR result is right; the measurement is wrong: at <code>-O2</code> the compiler moved the filter call before the first timer read, because the function has no side effects.{% endif %}</p>
@@ -173,7 +173,7 @@ curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
     "erase_s": 7.1
   }
 }</pre></div>
-    <p>{% if fr %}Après un redémarrage, le STM32H735 tourne sur son oscillateur interne à 64 MHz, et le timer reçoit là aussi la même horloge que le processeur. Les deux résultats de calcul sont identiques à ceux du F429 et du PC.{% else %}After reset, the STM32H735 runs from its 64 MHz internal oscillator, and here too the timer gets the same clock as the CPU. Both computed results are identical to those of the F429 and of the PC.{% endif %}</p>
+    <p>{% if fr %}Après une réinitialisation, le STM32H735 tourne sur son oscillateur interne à 64 MHz, et le timer reçoit là aussi la même horloge que le processeur. Les deux résultats de calcul sont identiques à ceux du F429 et du PC.{% else %}After reset, the STM32H735 runs from its 64 MHz internal oscillator, and here too the timer gets the same clock as the CPU. Both computed results are identical to those of the F429 and of the PC.{% endif %}</p>
     <table class="kv">
       <tbody>
         <tr><th>CRC-32, STM32F429</th><td>{% if fr %}507 927 cycles, 62 par octet, environ 31,7 ms à 16 MHz{% else %}507,927 cycles, 62 per byte, about 31.7 ms at 16 MHz{% endif %}</td></tr>
