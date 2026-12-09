@@ -219,6 +219,15 @@ class KeylessFlashTests(unittest.TestCase):
             self.assertNotIn("A valid API key is required", body, name)
             self.assertIn("result_url", body, name)
 
+    def test_llms_txt_does_not_contradict_itself_on_compiling_and_run_length(self):
+        text = self.client.get("/llms.txt", headers={"X-Real-IP": self.ip}).text
+        # the bench builds C sources sent as `source`, and a run lasts up to 10 minutes on every board
+        self.assertIn("send C sources as `source`", text)
+        self.assertIn("A run lasts at most 10 minutes", text)
+        self.assertNotIn("No remote compile", text)
+        self.assertNotIn("POST ELF/BIN only", text)
+        self.assertNotIn("up to 20s then halt", text)
+
 
 if __name__ == "__main__":
     unittest.main()

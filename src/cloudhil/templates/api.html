@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% set fr = lang == 'fr' %}
+{% block title %}{% if fr %}API HTTP — Cloudhil{% else %}HTTP API — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if fr %}Les routes HTTP de Cloudhil : flasher une image sur une vraie carte STM32 ou LPC, relire le résultat, connaître l’état du banc. Sans compte ni clé.{% else %}The HTTP routes of Cloudhil: flash an image on a real STM32 or LPC board, read the result back, see the state of the bench. No account and no key.{% endif %}{% endblock %}
+{% block ogtitle %}{{ self.title() }}{% endblock %}
+{% block ogdesc %}{{ self.description() }}{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">API</p>
+    <h1>{% if fr %}L’API HTTP{% else %}The HTTP API{% endif %}</h1>
+    <p class="lead">{% if fr %}Tout ce que fait Cloudhil passe par ces routes : envoyer une image, la faire tourner sur une vraie carte, relire le résultat. Ni compte ni clé. Cette page est écrite à partir du schéma que le service sert lui-même ({% else %}Everything Cloudhil does goes through these routes: send an image, run it on a real board, read the result back. No account and no key. This page is written from the schema the service itself serves ({% endif %}<a href="/openapi.json">/openapi.json</a>).</p>
+  </div>
+</section>
+<section>
+  <div class="wrap prose api">
+    <h2>{% if fr %}En bref{% else %}In short{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}Adresse de base : <code>https://cloudhil.com</code>, en <code>https://</code> uniquement.{% else %}Base address: <code>https://cloudhil.com</code>, over <code>https://</code> only.{% endif %}</li>
+      <li>{% if fr %}Sans clé : {{ anon_per_hour }} flashs par heure depuis une même adresse. Une clé, facultative, lève ce plafond et ouvre les sessions : <code>Authorization: Bearer ch_…</code>.{% else %}Without a key: {{ anon_per_hour }} flashes an hour from one address. A key, optional, lifts that cap and opens sessions: <code>Authorization: Bearer ch_…</code>.{% endif %}</li>
+      <li>{% if fr %}Les champs s’envoient en formulaire (<code>curl -F</code>), les réponses sont en JSON.{% else %}Fields are sent as a form (<code>curl -F</code>); answers are JSON.{% endif %}</li>
+      <li>{% if fr %}Une erreur est du JSON sous <code>detail</code> : le plus souvent <code>{"code", "message", "hint"}</code> ; les routes de session y mettent un simple texte.{% else %}An error is JSON under <code>detail</code>: most often <code>{"code", "message", "hint"}</code>; the session routes put plain text there.{% endif %}</li>
+      <li>{% if fr %}Pas à pas avec <code>curl</code> : <a href="/fr/quickstart">Flash manuel</a>. Pour un agent : <a href="/AGENTS.md">AGENTS.md</a>. Connecteur MCP : <code>https://cloudhil.com/mcp</code> (outils <code>list_boards</code>, <code>flash_elf</code>, <code>get_job</code>, <code>send_feedback</code>).{% else %}Step by step with <code>curl</code>: <a href="/quickstart">Manual flash</a>. For an agent: <a href="/AGENTS.md">AGENTS.md</a>. MCP connector: <code>https://cloudhil.com/mcp</code> (tools <code>list_boards</code>, <code>flash_elf</code>, <code>get_job</code>, <code>send_feedback</code>).{% endif %}</li>
+    </ul>
+    <div class="code"><div class="bar"><i></i><span>flash</span><button type="button" data-copy data-label="{% if fr %}Copier{% else %}Copy{% endif %}" data-done="{% if fr %}Copié ✓{% else %}Copied ✓{% endif %}">{% if fr %}Copier{% else %}Copy{% endif %}</button></div>
+    <pre>curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
+  -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2</pre></div>
+
+    <h2>{% if fr %}Les routes{% else %}The routes{% endif %}</h2>
+    {% if fr %}<p>Les descriptions des routes sont en anglais, comme dans le schéma.</p>{% endif %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}Route{% else %}Route{% endif %}</th><th>{% if fr %}Ce qu’elle fait{% else %}What it does{% endif %}</th></tr></thead>
+      <tbody>
+        {% for op in ops %}<tr><td><a href="#{{ op.id }}"><code>{{ op.method }} {{ op.path }}</code></a></td><td>{{ op.summary }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% for op in ops %}
+    <h3 class="op" id="{{ op.id }}"><span class="verb">{{ op.method }}</span> {{ op.path }}</h3>
+    <p><strong>{{ op.summary }}</strong></p>
+    {% for para in op.text %}<p>{{ para }}</p>
+    {% endfor %}
+    {% if op.fields %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}Champ{% else %}Field{% endif %}</th><th>{% if fr %}Où{% else %}Where{% endif %}</th><th>{% if fr %}Rôle{% else %}What it is{% endif %}</th></tr></thead>
+      <tbody>
+        {% for f in op.fields %}<tr><td><code>{{ f.name }}</code></td><td data-l="{% if fr %}Où{% else %}Where{% endif %}">{{ where[f.where] or f.where }} · {{ f.type }}{% if f.required %} · {% if fr %}obligatoire{% else %}required{% endif %}{% endif %}{% if f.default %} · {% if fr %}par défaut{% else %}default{% endif %} <code>{{ f.default }}</code>{% endif %}</td><td data-l="{% if fr %}Rôle{% else %}What it is{% endif %}">{% for para in f.text %}{{ para }} {% endfor %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% for a in op.answers %}
+    {% if a.example %}<details class="ex"><summary>{% if fr %}Exemple de réponse{% else %}Example answer{% endif %} {{ a.code }}{% if a.text %} : {{ a.text[0] }}{% endif %}</summary><pre>{{ a.example }}</pre></details>
+    {% else %}<p><code>{{ a.code }}</code> {% for para in a.text %}{{ para }} {% endfor %}</p>{% endif %}
+    {% endfor %}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

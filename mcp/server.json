@@ -4,10 +4,10 @@
   "title": "Cloudhil",
   "description": "Flash an ELF on real STM32/LPC boards over HTTPS. No compiler: send C sources, the bench builds it.",
   "repository": {
-    "url": "https://github.com/Tetef/cloudhildemo",
+    "url": "https://github.com/Tetef/cloud-hil",
     "source": "github"
   },
-  "version": "0.8.3",
+  "version": "0.8.4",
   "remotes": [
     {
       "type": "streamable-http",

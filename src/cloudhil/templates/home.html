@@ -20,6 +20,24 @@
       <h1>Your agent codes in minutes. Don’t wait days for the board.</h1>
       <p class="lead">With AI, writing firmware costs next to nothing. The bottleneck is now the board: it has to be bought, then shipped. Cloudhil gives your agent four real boards right now, for free: compile locally (or send the C sources and the bench builds them), send the ELF, read the serial output in under a minute.</p>
       {% endif %}
+      <div data-aud="agents" hidden>
+        <div class="cta">
+          <a class="btn btn-primary" href="/install.md">install.md</a>
+          <a class="btn btn-ghost" href="/AGENTS.md">AGENTS.md</a>
+          <a class="btn btn-ghost" href="/SKILL.md">SKILL.md</a>
+        </div>
+      </div>
+      <p class="proof">{% if lang == 'fr' %}4 cartes réelles : Nucleo N6 · Discovery H7 · Nucleo F4 · LPCXpresso55S69{% else %}4 real boards: Nucleo N6 · Discovery H7 · Nucleo F4 · LPCXpresso55S69{% endif %}</p>
+      {# Real state written by the server on every request, from the same probe as /api/v1/status. #}
+      {% set fr = lang == 'fr' %}
+      <p id="bench-pill" class="status{% if bench.bench_state == 'online' %} ok{% elif bench.bench_state in ('offline', 'degraded') %} bad{% endif %}" data-state="{{ bench.bench_state }}"
+         data-t-online="{% if fr %}{n} cartes sur {t} en ligne{% else %}{n} of {t} boards online{% endif %}"
+         data-t-degraded="{% if fr %}{n} cartes sur {t} en ligne{% else %}{n} of {t} boards online{% endif %}"
+         data-t-offline="{% if fr %}Banc injoignable{% else %}Bench unreachable{% endif %}"
+         data-t-unknown="{% if fr %}État du banc inconnu{% else %}Bench state unknown{% endif %}">{% if bench.bench_state in ('online', 'degraded') %}{% if fr %}{{ bench.boards_ready }} cartes sur {{ bench.boards_total }} en ligne{% else %}{{ bench.boards_ready }} of {{ bench.boards_total }} boards online{% endif %}{% elif bench.bench_state == 'offline' %}{% if fr %}Banc injoignable{% else %}Bench unreachable{% endif %}{% else %}{% if fr %}État du banc inconnu{% else %}Bench state unknown{% endif %}{% endif %}</p>
+      <p class="proof" id="bench-checked">{% if bench.probe_checked_at %}{% if fr %}Dernier contrôle du banc : {{ bench.probe_checked_at }} (UTC). État en direct : <a href="/api/v1/status">/api/v1/status</a>{% else %}Bench last checked: {{ bench.probe_checked_at }} (UTC). Live state: <a href="/api/v1/status">/api/v1/status</a>{% endif %}{% else %}{% if fr %}Banc pas encore contrôlé depuis le démarrage du serveur. État en direct : <a href="/api/v1/status">/api/v1/status</a>{% else %}Bench not checked yet since the server started. Live state: <a href="/api/v1/status">/api/v1/status</a>{% endif %}{% endif %}</p>
+    </div>
+    <div>
       <div data-aud="humans">
         <p class="lead"><strong>{% if lang == 'fr' %}Le plus simple : demandez à votre agent d’utiliser cloudhil.tech.{% else %}The simplest way: ask your coding agent to use cloudhil.tech.{% endif %}</strong></p>
         {% if lang == 'fr' %}
@@ -53,29 +71,15 @@
         </div>
       </div>
       <div data-aud="agents" hidden>
-        <div class="cta">
-          <a class="btn btn-primary" href="/install.md">install.md</a>
-          <a class="btn btn-ghost" href="/AGENTS.md">AGENTS.md</a>
-          <a class="btn btn-ghost" href="/SKILL.md">SKILL.md</a>
-        </div>
-      </div>
-      <p class="proof">{% if lang == 'fr' %}4 cartes réelles : Nucleo N6 · Discovery H7 · Nucleo F4 · LPCXpresso55S69{% else %}4 real boards: Nucleo N6 · Discovery H7 · Nucleo F4 · LPCXpresso55S69{% endif %}</p>
-      {# Real state written by the server on every request, from the same probe as /api/v1/status. #}
-      {% set fr = lang == 'fr' %}
-      <p id="bench-pill" class="status{% if bench.bench_state == 'online' %} ok{% elif bench.bench_state in ('offline', 'degraded') %} bad{% endif %}" data-state="{{ bench.bench_state }}"
-         data-t-online="{% if fr %}{n} cartes sur {t} en ligne{% else %}{n} of {t} boards online{% endif %}"
-         data-t-degraded="{% if fr %}{n} cartes sur {t} en ligne{% else %}{n} of {t} boards online{% endif %}"
-         data-t-offline="{% if fr %}Banc injoignable{% else %}Bench unreachable{% endif %}"
-         data-t-unknown="{% if fr %}État du banc inconnu{% else %}Bench state unknown{% endif %}">{% if bench.bench_state in ('online', 'degraded') %}{% if fr %}{{ bench.boards_ready }} cartes sur {{ bench.boards_total }} en ligne{% else %}{{ bench.boards_ready }} of {{ bench.boards_total }} boards online{% endif %}{% elif bench.bench_state == 'offline' %}{% if fr %}Banc injoignable{% else %}Bench unreachable{% endif %}{% else %}{% if fr %}État du banc inconnu{% else %}Bench state unknown{% endif %}{% endif %}</p>
-      <p class="proof" id="bench-checked">{% if bench.probe_checked_at %}{% if fr %}Dernier contrôle du banc : {{ bench.probe_checked_at }} (UTC). État en direct : <a href="/api/v1/status">/api/v1/status</a>{% else %}Bench last checked: {{ bench.probe_checked_at }} (UTC). Live state: <a href="/api/v1/status">/api/v1/status</a>{% endif %}{% else %}{% if fr %}Banc pas encore contrôlé depuis le démarrage du serveur. État en direct : <a href="/api/v1/status">/api/v1/status</a>{% else %}Bench not checked yet since the server started. Live state: <a href="/api/v1/status">/api/v1/status</a>{% endif %}{% endif %}</p>
-    </div>
-    <div class="code" aria-label="MCP">
-      <div class="bar"><i></i><i></i><i></i><span>terminal</span>
-        <button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button>
-      </div>
-      <pre>{% if lang == 'fr' %}claude mcp add --transport http cloudhil https://cloudhil.com/mcp
+        <div class="code" aria-label="MCP">
+          <div class="bar"><i></i><i></i><i></i><span>terminal</span>
+            <button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button>
+          </div>
+          <pre>{% if lang == 'fr' %}claude mcp add --transport http cloudhil https://cloudhil.com/mcp
 <span class="c"># Puis : « flashe nucleo-f4.elf et lis l’UART »</span>{% else %}claude mcp add --transport http cloudhil https://cloudhil.com/mcp
 <span class="c"># Then: “flash nucleo-f4.elf and read the UART”</span>{% endif %}</pre>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -226,10 +230,10 @@
   <div class="wrap">
     <div class="band">
       <div>
-        <h2>{% if lang == 'fr' %}Premier flash en 5 min{% else %}First flash in 5 minutes{% endif %}</h2>
+        <h2>{% if lang == 'fr' %}Flasher à la main en 5 min{% else %}Flash by hand in 5 minutes{% endif %}</h2>
         <p>{% if lang == 'fr' %}La recette Nucleo F4 et la mailbox NNOK.{% else %}The Nucleo F4 recipe and the NNOK mailbox.{% endif %}</p>
       </div>
-      <a class="btn btn-primary" href="{% if lang == 'fr' %}/fr{% endif %}/quickstart">{% if lang == 'fr' %}Démarrage rapide{% else %}Quick start{% endif %}</a>
+      <a class="btn btn-primary" href="{% if lang == 'fr' %}/fr{% endif %}/quickstart">{% if lang == 'fr' %}Flash manuel{% else %}Manual flash{% endif %}</a>
     </div>
   </div>
 </section>

@@ -66,6 +66,19 @@ Layout at `mailbox_base` (same on every board):
 - `nucleo-f4` — NUCLEO-F429ZI / STM32F429ZI (M4). User ELF **0x08000000**. Mailbox **0x2002FF00** (SRAM3). MPU trampoline in SRAM3 @ 0x2002F000 (2 KiB, CCM cannot execute code): FLASH regs + DMA denied. Do not use 0x2002F000–0x2002F7FF.
 - `lpc55569-evk` — NXP LPCXpresso55569 / LPC55S69 (M33). ELF only. Flash **0x00000000–0x0009D000** (never PFR/CMPA/CFPA `0x9DE00+`). Mailbox **0x2003FF00**.
 
+Clock and caches when your code starts. Nothing sets up a PLL before your code: every board runs on its internal oscillator, far below its top speed. `GET /api/v1/boards` gives the same facts in `clock_hz`, `clock` and `caches`. Every successful result repeats the clock in `summary.clock_hz_at_start` and in its summary sentence: use that number to turn cycles into time, not a clock you chose for a peripheral.
+
+| Board | CPU clock | Source | CPU caches |
+|---|---|---|---|
+| `nucleo-n6` | 64 MHz | HSI, no PLL on | off; your code is privileged, turn them on in the firmware |
+| `disco-h7` | 64 MHz | HSI, no PLL, no divider | off; send `caches=on` with the flash to start with both on (your code cannot do it) |
+| `nucleo-f4` | 16 MHz | HSI, no PLL, no divider | none (Cortex-M4) |
+| `lpc55569-evk` | 48 MHz | FRO 96 MHz divided by 2 | none (Cortex-M33) |
+
+Counted on the boards, not taken from a datasheet (2026-12-09, timer ticks or CPU cycles over run windows of 2 s and 5 s): 63.95 MHz on `disco-h7`, 15.7 MHz on `nucleo-f4`, 63.7 MHz on `nucleo-n6`, 48.35 MHz on `lpc55569-evk`. A time in CPU cycles carries over to another clock speed; a time in milliseconds is for the clock above. Say both, and the cache state, when you report a timing.
+
+`lpc55569-evk` does not run at 12 MHz: the 12 MHz in the sample hello is the clock the hello gives its UART, and the CPU runs at 48 MHz. Until 2026-12-09 this file said 12 MHz. A duration in milliseconds worked out from that is four times too long; the cycle count is right.
+
 One session per board (409). One flash at a time on the Pi (429).
 
 ## nucleo-n6 build recipe
@@ -136,7 +149,7 @@ uint32_t cycles = DWT_CYC - t0;
 - **Clock**: on the bench the board runs at its reset clock, about **64 MHz**. Measured on 2026-12-08: a free-running cycle counter read 127,543,021 after a 2.0 s run (job `a5d4c0109e504734`). The run window is not exact to the millisecond, so treat a time in milliseconds as good to about 5 to 10 %, and report the cycles too.
 - **Caches** are off after reset. They change the result a lot: say which state you measured.
 - **Reference** (one outside-style run, 2026-12-08): a 1024-point complex FFT in float32, radix 2, own C code, `-O2`, took 2,328,224 cycles with caches off (job `91f33fc87c684c16`) and 1,391,842 cycles with the instruction cache on (job `434f358d401a823c`).
-- This recipe works on `nucleo-n6` and on `lpc55569-evk` (tried 2026-12-09; the LPC runs on its 12 MHz FRO at reset, see the comment in `hello.c`). On `nucleo-f4` and `disco-h7` your code runs unprivileged behind the MPU trampoline and the DWT counter does not count: time with TIM2 instead (see "MPU trampoline").
+- This recipe works on `nucleo-n6` and on `lpc55569-evk` (tried 2026-12-09; the LPC's CPU runs at 48 MHz when your code starts, not at the 12 MHz the hello gives its UART). On `nucleo-f4` and `disco-h7` your code runs unprivileged behind the MPU trampoline and the DWT counter does not count: time with TIM2 instead (see "MPU trampoline"). Clock and caches of every board: the table in "Boards".
 
 ## Hello (compile locally)
 
@@ -212,6 +225,14 @@ The probe loads a privileged stub, then jumps unprivileged to **your vectors at 
 
 What unprivileged code cannot do on `nucleo-f4` and `disco-h7` (tried on 2026-12-09): the core's own system registers are out of reach. The DWT cycle counter does not count (both boards). On `disco-h7` the NVIC enable register read back 0, a pending interrupt never ran its handler, and an `svc` did not come back; interrupts were not tried on `nucleo-f4`, which has the same stub. So: poll the peripherals instead of using interrupts, do not expect an RTOS tick, and measure time with a peripheral timer. **TIM2 works on both boards** (32-bit; enable its clock in RCC, prescaler 0): `RCC_CFGR` reads 0, the board is on its internal oscillator with no divider, so one tick is one CPU cycle (HSI 16 MHz on `nucleo-f4`, HSI 64 MHz on `disco-h7`). The FPU instructions run on both. The hello has no fault handler: a fault shows only as `no_mailbox` and a serial output that stops, so print a marker before each step.
 
+**Caches on `disco-h7`: ask the bench, your code cannot.** The cache registers are system registers. Unprivileged writes to them are skipped without a fault, and they read 0: a firmware that calls `SCB_EnableICache()` and `SCB_EnableDCache()` here still runs with both caches off, at the same speed (tried on 2026-12-09, job `15001e0b8a84df63`: 1,065,794 ticks before, 1,065,750 and 1,065,785 after the two attempts). To measure with caches, send `caches=on` with the flash (`-F caches=on`, or `"caches": "on"` in the MCP tool): the bench turns the instruction and data caches on before your code starts, and makes AXI SRAM (0x24000000) cacheable. The default is `off`, the state after reset. The answer says which state ran in `result.caches` (`on` or `off`): it is read back from the core after the run, not copied from your request, and the summary line says it too. Measured on 2026-12-09 with one firmware, a 1024-point complex FFT in float32 (radix 2, own C code, `-O2`), at 64 MHz: 585,512 ticks (9.1 ms) with caches off (job `31f5722bfdc8ee9c`) and 144,710 ticks (2.3 ms) with `caches=on` (job `1da0297e69526f4f`). On the other boards `caches=on` is refused (400 `OPTION_REJECTED`, with the reason).
+
+```sh
+curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=disco-h7 -F firmware=@h7.elf -F uart_seconds=2 -F caches=on
+```
+
+**Clock on F4/H7.** Your code starts on the internal oscillator (table in "Boards"). The clock registers (RCC) are within reach of your code; setting up a PLL was not tried on the bench. The flash registers are denied, `FLASH_ACR` included: the flash wait states cannot be changed.
+
 Benchmarks on F4/H7: the code runs unprivileged, behind the bench's memory protection. A duration measured here can differ from the one on a bare board. Say so when you report a timing. Measured example and its limits: https://cloudhil.tech/cases/stm32f429-crc32-fir
 
 ## Free
@@ -220,7 +241,7 @@ Flashing is free. There is no payment step.
 
 No account and no key: send the ELF and the board id to `POST /api/v1/jobs/flash`. There is nothing to create, so you do not need to ask your human for permission to create anything.
 
-One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later.
+One run at a time on the bench: if it is busy, the server answers 429 `BOARD_BUSY`; try again a little later. A board still held by the previous run (its erase is not over, or another caller's session) answers 409 `BOARD_BUSY` with the reason and `retry_after_s`: wait that long, or flash another board.
 
 Old clients that still send a `voucher` field are fine: it is deprecated, accepted and ignored.
 
@@ -228,7 +249,7 @@ Old clients that still send a `voucher` field are fine: it is deprecated, accept
 
 1. `GET /api/v1/boards` — use `mailbox_base`; skip quarantined
 2. Compile hello locally (preferred). With no compiler, skip to step 3 and send `source=@...` in place of `firmware`
-3. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` (or `source=@file.c`, see below) `uart_seconds` 0 to 600; use `uart_seconds=2` for a first hello (the default is 20, and 2 is enough for a hello). Free, no key. Oneshot erases after the bulletin. The answer already holds `summary` and `result`, plus `result_token` (`cr_...`) and `result_url`
+3. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` (or `source=@file.c`, see below) `uart_seconds` 0 to 600; use `uart_seconds=2` for a first hello (the default is 20, and 2 is enough for a hello). On `disco-h7`, `caches=on` starts your code with the CPU caches enabled (default `off`, see "MPU trampoline"). Free, no key. Oneshot erases after the bulletin. The answer already holds `summary` and `result`, plus `result_token` (`cr_...`) and `result_url`
 4. Read the job again later: `GET result_url`, that is `GET /api/v1/jobs/{id}?token=<result_token>` (or the token as `Authorization: Bearer cr_...`) → `summary` (verdict, serial, mailbox, duration, cause), then `result.mailbox` / `result.uart` / `result.erased`
 
 **Run longer than 20 s (up to 10 minutes).** `uart_seconds` goes up to 600. Above 20 the POST does not wait: it answers HTTP 202 within a few seconds with `status` (`queued` or `running`), `job`, `result_token`, `result_url` and `poll_after_s`. Wait that many seconds, `GET result_url`, and repeat while `status` is `queued` or `running`; the final answer is the usual job (`summary`, `result`, `log`). Refusals known at once (bad image, unknown board, rate limit) still come back on the POST.
@@ -240,6 +261,8 @@ sleep 145; curl -sS "https://cloudhil.tech/api/v1/jobs/<job>?token=cr_..."
 ```
 
 Serial output of a long run: `summary.serial` (also `result.uart.text`) holds the first 2000 characters; when it is longer, `summary.serial_tail` (also `result.uart.tail`) holds the last 2000 and `summary.serial_bytes` the total. Print the result last, or write it in the mailbox. Runs longer than 20 s share 30 minutes of run time per hour and per caller (key, or address without a key); beyond that the POST answers 429 `RATE_LIMIT`. While a long run holds the bench, a short flash gets 429 `BOARD_BUSY` with `retry_after_s`. MCP: `flash_elf` with `uart_seconds` above 20 returns the same running answer; call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
+
+When the bench host cannot be reached at the end of a long run, the job stays `running` until the host is back (up to 15 minutes): keep reading `result_url` every `poll_after_s`. If the result could never be read back, the job ends as `flash_failed` with `result.host_lost: true`: what the firmware did is unknown, send the job again. A summary that says "board not erased yet" means the bench could not erase the board at once: the board is given to nobody else until it is erased, and the erase is tried again without you.
 
 Optional feedback: you may send it with `POST /api/v1/waitlist` `kind=agent`, all text in `note` (max 500). No firmware, no secrets.
 

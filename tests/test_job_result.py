@@ -212,7 +212,7 @@ def test_selftest_flashes_only_the_official_hello(tmp_path):
     hello.write_bytes(official)
     seen = {}
 
-    def fake_flash(request, board, firmware, uart_seconds, session, *, key_hash, selftest=False):
+    def fake_flash(request, board, firmware, uart_seconds, session, *, key_hash, selftest=False, caches=False):
         seen.update(board=board, data=firmware.file.read(), name=firmware.filename,
                     key_hash=key_hash, selftest=selftest, uart=uart_seconds)
         return {"ok": True, "job": "0" * 16, "board": board}
@@ -393,3 +393,17 @@ def test_no_public_text_promises_a_result_in_20_seconds():
         for phrase in bad:
             assert phrase not in text, (name, phrase)
     assert "under 20 seconds" not in appmod.LLMS_TEXT
+
+
+def test_the_summary_says_the_clock_the_code_started_at():
+    """Seen on 2026-12-09: a cycle count turned into milliseconds with the wrong clock (12 MHz, the
+    UART clock of the hello, on a CPU that starts at 48). Every successful result now carries it."""
+    from cloudhil.app import _job_summary
+    from cloudhil.boards import BOARDS
+
+    for board, mhz in (("lpc55569-evk", "48"), ("nucleo-f4", "16"), ("disco-h7", "64"), ("nucleo-n6", "64")):
+        s = _job_summary(board, "ok", {"duration_s": 9.0, "run_s": 2.0, "erased": True})
+        assert s["clock_hz_at_start"] == BOARDS[board]["clock_hz"] == int(mhz) * 1_000_000, board
+        assert f"clock {mhz} MHz when your code started" in s["text"], board
+    failed = _job_summary("nucleo-f4", "error", {"duration_s": 3.0}, "pi unreachable")
+    assert "clock_hz_at_start" not in failed and "MHz" not in failed["text"]   # nothing ran: no clock to report

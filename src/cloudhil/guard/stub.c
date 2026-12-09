@@ -34,13 +34,28 @@
 #define MPU_RLAR (*(volatile uint32_t *)0xE000EDA0u)
 #define MPU_MAIR0 (*(volatile uint32_t *)0xE000EDC0u)
 
+#if defined(BOARD_H7)
+/* Run options: one word right after the eight vectors (a reserved slot of the table), zero
+ * in this image. The bench writes it after it has loaded the image and before the core runs.
+ * Bit 0: start the user code with the instruction and data caches on. Unprivileged code
+ * cannot do that itself: the cache registers sit in the system control space, where its
+ * writes are skipped (measured on 2026-12-09: CCR read 0 before and after, same timing). */
+#define RUN_OPTS (*(volatile uint32_t *)(STUB_BASE + 0x20u))
+#define OPT_CACHES 1u
+#define SCB_CCR (*(volatile uint32_t *)0xE000ED14u)
+#define SCB_CCSIDR (*(volatile uint32_t *)0xE000ED80u)
+#define SCB_CSSELR (*(volatile uint32_t *)0xE000ED84u)
+#define SCB_ICIALLU (*(volatile uint32_t *)0xE000EF50u)
+#define SCB_DCISW (*(volatile uint32_t *)0xE000EF60u)
+#endif
+
 void Reset_Handler(void);
 void HardFault_Handler(void);
 void MemManage_Handler(void);
 void memmanage_c(uint32_t *frame);
 
 __attribute__((section(".vectors"), used))
-const uint32_t vectors[8] = {
+const uint32_t vectors[] = {
     STUB_BASE + STUB_SIZE,
     (uint32_t)Reset_Handler,
     (uint32_t)HardFault_Handler,
@@ -49,6 +64,9 @@ const uint32_t vectors[8] = {
     (uint32_t)HardFault_Handler,
     (uint32_t)HardFault_Handler,
     0,
+#if defined(BOARD_H7)
+    0, /* RUN_OPTS: read through its address, never through this array */
+#endif
 };
 
 static void lock_spin(void) {
@@ -86,6 +104,13 @@ static void setup_mpu(void) {
     mpu_v7(0, 0x08000000u, 20, 3, 0); /* 1 MiB flash */
     mpu_v7(1, 0x20000000u, 17, 3, 0); /* 128 KiB DTCM (stub executes here) */
     mpu_v7(2, 0x24000000u, 17, 3, 1); /* 128 KiB AXI (H72x/H73x) */
+    if (RUN_OPTS & OPT_CACHES) {
+        /* The data cache serves Normal memory only, and a never-execute region is
+         * Strongly-ordered above. With the caches asked for, AXI SRAM is Normal,
+         * write-back and write-allocate (TEX=001 C=1 B=1), still never executable. */
+        MPU_RNR = 2;
+        MPU_RASR |= (1u << 19) | (1u << 17) | (1u << 16);
+    }
     mpu_v7(3, 0x00000000u, 16, 3, 0); /* 64 KiB ITCM */
     mpu_v7(4, 0x40000000u, 29, 3, 1); /* periph */
     mpu_v7(5, 0x52000000u, 14, 0, 1); /* MDMA+FLASH 16 KiB deny */
@@ -94,6 +119,30 @@ static void setup_mpu(void) {
 #endif
     __asm volatile("dsb");
     MPU_CTRL = 5u; /* ENABLE | PRIVDEFENA */
+    __asm volatile("dsb\n isb");
+}
+#endif
+
+#if defined(BOARD_H7)
+/* Same order as CMSIS SCB_EnableICache then SCB_EnableDCache: invalidate, then enable. */
+static void caches_on(void) {
+    __asm volatile("dsb\n isb");
+    SCB_ICIALLU = 0;
+    __asm volatile("dsb\n isb");
+    SCB_CCR |= 1u << 17; /* IC */
+    __asm volatile("dsb\n isb");
+    SCB_CSSELR = 0; /* level 1, data cache */
+    __asm volatile("dsb");
+    uint32_t id = SCB_CCSIDR;
+    uint32_t sets = (id >> 13) & 0x7FFFu;
+    do {
+        uint32_t ways = (id >> 3) & 0x3FFu;
+        do {
+            SCB_DCISW = ((sets << 5) & 0x3FE0u) | (ways << 30);
+        } while (ways-- != 0u);
+    } while (sets-- != 0u);
+    __asm volatile("dsb");
+    SCB_CCR |= 1u << 16; /* DC */
     __asm volatile("dsb\n isb");
 }
 #endif
@@ -180,6 +229,11 @@ void Reset_Handler(void) {
      * so AXISRAM TinyML still runs. DWT watchpoints cover OTPCR. */
 #else
     setup_mpu();
+#endif
+#if defined(BOARD_H7)
+    if (RUN_OPTS & OPT_CACHES) {
+        caches_on();
+    }
 #endif
     uint32_t sp = *(volatile uint32_t *)USER_VTOR;
     uint32_t pc = *(volatile uint32_t *)(USER_VTOR + 4u);

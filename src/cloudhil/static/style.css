@@ -45,7 +45,7 @@ h3{font:600 var(--fs-h3)/1.35 var(--mono);letter-spacing:0;text-transform:upperc
 .nav .end .btn{display:none;min-height:0;border:0;border-left:1px solid var(--line);box-shadow:none}
 .nav .end .btn:hover{transform:none;box-shadow:none;background:var(--ink);color:var(--bg)}
 @media(min-width:640px){.nav .end .btn{display:inline-flex}}
-@media(min-width:900px){.nav ul{display:flex}}
+@media(min-width:760px){.nav ul{display:flex}}
 /* boutons */
 .btn,main form button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;font:600 .8125rem/1 var(--mono);text-transform:uppercase;letter-spacing:.07em;text-decoration:none;border:1px solid var(--ink);cursor:pointer;transition:transform .12s,box-shadow .12s;background:var(--ink);color:var(--bg)}
 .btn:hover,main form button:hover{transform:translate(-3px,-3px);box-shadow:var(--sh-2)}
@@ -173,3 +173,11 @@ table.cmp td:nth-child(2){background:var(--surface);color:var(--ink-2);font-weig
 table.cmp td:last-child{background:#FFE6DA;color:var(--ink);font-weight:500}
 table.cmp thead th:last-child{background:var(--accent);color:#111}
 @media(max-width:720px){table.spec.cmp{display:block;font-size:.88rem}table.cmp thead{display:none}table.cmp tbody,table.cmp tr,table.cmp tbody th,table.cmp td{display:block;width:100%}table.cmp tr{margin-bottom:14px}table.cmp tbody th{min-width:0}table.cmp td{border-top:0}table.cmp td::before{content:attr(data-l);display:block;font:600 .66rem var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#6b6b6b);margin-bottom:3px}}
+/* page API */
+.api h3.op{margin-top:var(--s-6);padding-top:var(--s-4);border-top:1px solid var(--line);text-transform:none;font-size:1.02rem;scroll-margin-top:72px}
+.api h3.op .verb{background:var(--ink);color:var(--bg);padding:.12em .5em;margin-right:.35em;font-size:.82em}
+.api details.ex{border:1px solid var(--line);background:var(--surface)}
+.api details.ex summary{cursor:pointer;padding:10px 14px;font:500 .84rem/1.4 var(--mono);color:var(--ink)}
+.api details.ex pre{margin:0;border-width:1px 0 0;max-height:26rem;overflow:auto}
+.api table.opts td:first-child{white-space:nowrap}
+@media(max-width:720px){.api table.opts td:first-child{white-space:normal}}

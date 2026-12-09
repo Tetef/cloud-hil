@@ -119,6 +119,11 @@ TOOLS = [
                     "type": "number",
                     "description": "Seconds the firmware runs on the board, 0..600 (default 20; 2 is enough for a hello; above 20 the answer comes at once and the result is read with get_job)",
                 },
+                "caches": {
+                    "type": "string",
+                    "enum": ["on", "off"],
+                    "description": "disco-h7 only: `on` starts your code with the instruction and data caches enabled. Default `off`, the state after reset. Your code cannot turn them on itself on this board. The answer says which one ran in result.caches.",
+                },
             },
             "required": ["board"],
             "additionalProperties": False,
@@ -433,6 +438,7 @@ async def _call_tool_async(name: str, args: dict, request: Request) -> dict:
             optimize=str(args.get("optimize") or ""),
             uart_seconds=f"{uart_s:.2f}",
             session="",
+            caches=str(args.get("caches") or ""),
             authorization=request.headers.get("authorization"),
         )
     except HTTPException as exc:

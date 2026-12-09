@@ -29,7 +29,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://cloudhil.com/static/og.png">
   <link rel="preload" href="/fonts/plex-sans-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v={{ version }}-bench9">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}-bench11">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body data-service="cloudhil">
@@ -40,15 +40,14 @@
       <ul>
         <li><a href="{{ pfx }}/#benches">{% if lang == 'fr' %}Cartes{% else %}Boards{% endif %}</a></li>
         <li><a href="{{ pfx }}/#how">{% if lang == 'fr' %}Comment ça marche{% else %}How it works{% endif %}</a></li>
-        <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Démarrage rapide{% else %}Quick start{% endif %}</a></li>
-        <li><a href="/docs">API</a></li>
+        <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Flash manuel{% else %}Manual flash{% endif %}</a></li>
+        <li><a href="{{ pfx }}/api">API</a></li>
       </ul>
       <div class="end">
         {% if i18n %}
         <a class="lang" href="{{ href_en }}" hreflang="en" {% if lang == 'en' %}aria-current="true"{% endif %}>EN</a>
         <a class="lang" href="{{ href_fr }}" hreflang="fr" {% if lang == 'fr' %}aria-current="true"{% endif %}>FR</a>
         {% endif %}
-        <a class="btn btn-accent btn-sm" href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Premier flash{% else %}First flash{% endif %}</a>
       </div>
     </div>
   </header>
@@ -65,17 +64,18 @@
           <ul>
             <li><a href="/install.md">install.md</a></li>
             <li><a href="/llms.txt">llms.txt</a></li>
-            <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Documentation{% else %}Documentation{% endif %}</a></li>
+            <li><a href="/AGENTS.md">AGENTS.md</a></li>
           </ul>
         </div>
         <div>
           <h2>Cloudhil</h2>
           <ul>
+            <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Flash manuel{% else %}Manual flash{% endif %}</a></li>
             <li><a href="https://tinab.com/contact">{% if lang == 'fr' %}Contact{% else %}Contact{% endif %}</a></li>
             <li><a href="{{ pfx }}/privacy">{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</a></li>
             <li><a href="{{ pfx }}/terms">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</a></li>
             <li><a href="https://tinab.com/mentions-legales/">{% if lang == 'fr' %}Mentions légales{% else %}Legal notice{% endif %}</a></li>
-            <li><a href="/docs">{% if lang == 'fr' %}API (Swagger){% else %}API (Swagger){% endif %}</a></li>
+            <li><a href="{{ pfx }}/api">API</a></li>
           </ul>
         </div>
       </div>

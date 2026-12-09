@@ -60,7 +60,7 @@
       <li>{% if fr %}Il calcule un CRC-32 bit à bit (polynôme <code>0xEDB88320</code>) sur 8 192 octets.{% else %}It computes a bitwise CRC-32 (polynomial <code>0xEDB88320</code>) over 8,192 bytes.{% endif %}</li>
       <li>{% if fr %}Il compare les deux résultats aux valeurs calculées sur PC à partir du même fichier, puis écrit le verdict dans la mailbox.{% else %}It compares both results with the values computed on a PC from the same file, then writes the verdict to the mailbox.{% endif %}</li>
     </ul>
-    <p>{% if fr %}Le source exact qui a tourné :{% else %}The exact source that ran:{% endif %} <a href="{{ src }}">bench.c</a>. {% if fr %}Le script d'édition de liens est celui du démarrage rapide :{% else %}The linker script is the quick-start one:{% endif %} <a href="/hello/src/f4.ld">f4.ld</a>. {% if fr %}Empreinte SHA-256 de l'ELF envoyé :{% else %}SHA-256 of the ELF that was sent:{% endif %} <code>42daf689…c9daa533</code>.</p>
+    <p>{% if fr %}Le source exact qui a tourné :{% else %}The exact source that ran:{% endif %} <a href="{{ src }}">bench.c</a>. {% if fr %}Le script d'édition de liens est celui du flash manuel :{% else %}The linker script is the manual-flash one:{% endif %} <a href="/hello/src/f4.ld">f4.ld</a>. {% if fr %}Empreinte SHA-256 de l'ELF envoyé :{% else %}SHA-256 of the ELF that was sent:{% endif %} <code>42daf689…c9daa533</code>.</p>
 
     <h2>{% if fr %}Les commandes{% else %}The commands{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>{% if fr %}sur votre machine{% else %}on your machine{% endif %}</span><button type="button" data-copy data-label="{% if fr %}Copier{% else %}Copy{% endif %}" data-done="{% if fr %}Copié ✓{% else %}Copied ✓{% endif %}">{% if fr %}Copier{% else %}Copy{% endif %}</button></div>
@@ -73,7 +73,7 @@ arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -fno-builtin \
   -o f4.elf bench.c
 curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
   -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2</pre></div>
-    <p>{% if fr %}La commande d'envoi est celle du <a href="/fr/quickstart">démarrage rapide</a> : ni compte ni clé. Les mesures de cette page ont été faites avec une clé d'API, qui reste facultative.{% else %}The upload command is the one of the <a href="/quickstart">quick start</a>: no account and no key. The measurements on this page were made with an API key, which is still optional.{% endif %}</p>
+    <p>{% if fr %}La commande d'envoi est celle du <a href="/fr/quickstart">flash manuel</a> : ni compte ni clé. Les mesures de cette page ont été faites avec une clé d'API, qui reste facultative.{% else %}The upload command is the one of the <a href="/quickstart">manual flash</a>: no account and no key. The measurements on this page were made with an API key, which is still optional.{% endif %}</p>
 
     <h2>{% if fr %}La réponse du banc{% else %}What the bench returned{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>job {{ job }}</span></div>
@@ -239,7 +239,7 @@ curl -sS -X POST https://cloudhil.com/api/v1/jobs/flash \
         <h2>{% if fr %}Refaire cet essai{% else %}Run it yourself{% endif %}</h2>
         <p>{% if fr %}Les commandes ci-dessus, sans compte ni clé.{% else %}The commands above, with no account and no key.{% endif %}</p>
       </div>
-      <a class="btn btn-primary" href="{% if fr %}/fr{% endif %}/quickstart">{% if fr %}Démarrage rapide{% else %}Quick start{% endif %}</a>
+      <a class="btn btn-primary" href="{% if fr %}/fr{% endif %}/quickstart">{% if fr %}Flash manuel{% else %}Manual flash{% endif %}</a>
     </div>
   </div>
 </section>

@@ -15,7 +15,7 @@ from cloudhil.app import _hits, app
 
 COM = "https://cloudhil.com"
 TECH = "https://cloudhil.tech"
-HTML_PATHS = ("/", "/fr/", "/quickstart", "/fr/quickstart", "/privacy", "/terms", "/stats")
+HTML_PATHS = ("/", "/fr/", "/quickstart", "/fr/quickstart", "/api", "/fr/api", "/privacy", "/terms", "/stats")
 
 
 @pytest.fixture(autouse=True)

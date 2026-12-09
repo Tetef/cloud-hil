@@ -221,8 +221,13 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
             vouchers.append((str(item["voucher"]).strip().lower(), reason))
     includes: list[tuple[str, str]] = []
     include_jobs: dict[str, tuple[str, str]] = {}
+    include_who: dict[str, str] = {}
     for item in included:
         reason = str(item.get("reason") or "listed")
+        # `who` is any label the owner chose for the person, never a real name. One label on a
+        # key and on jobs makes them one user: somebody invited who flashed with a key one day
+        # and without it another day is one person, and a return is seen as a return.
+        who = "".join(ch for ch in str(item.get("who") or "").strip().lower() if ch.isalnum() or ch in "-_")[:24]
         if "job" in item:
             # A flash sent without a key has no identity of its own. The owner names the
             # job and says who it was (`who`, any label): two jobs with one label are one user.
@@ -230,7 +235,6 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
             if not _JOB_RE.fullmatch(job):
                 skipped.append(f"include ignored: job {job!r} is not a 16-hex job id")
                 continue
-            who = "".join(ch for ch in str(item.get("who") or "").strip().lower() if ch.isalnum() or ch in "-_")[:24]
             include_jobs[job] = (who or job[:8], reason)
             continue
         value = str(item.get("key") or "").strip()
@@ -238,6 +242,8 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
             skipped.append(f"include ignored: key {value!r} is shorter than {_MIN_INCLUDE} characters")
             continue
         includes.append((value, reason))
+        if who:
+            include_who[value] = who
     return {
         "files": files,
         "unreadable": unreadable,
@@ -247,6 +253,7 @@ def load_exclusions(paths: list[Path] | None = None) -> dict:
         "vouchers": vouchers,
         "includes": includes,
         "include_jobs": include_jobs,
+        "include_who": include_who,
         "skipped": skipped,
     }
 
@@ -309,8 +316,12 @@ SEEN_AT_EXCLUDED = "key: also used from an excluded address"
 
 
 def identity(row: dict, excl: dict | None = None) -> str:
-    """API key, else the person named for a listed job, else voucher, else address. Truncated for display."""
+    """API key (the person the owner named for it, when he did), else the person named for a
+    listed job, else voucher, else address. Truncated for display."""
     if row["key"]:
+        for value, who in (excl or {}).get("include_who", {}).items():
+            if _key_matches(row, value):
+                return "invited:" + who
         return "key:" + row["key"][:8]
     listed = (excl or {}).get("include_jobs", {}).get(row.get("job") or "")
     if listed:
@@ -407,7 +418,7 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     return {
         "app": "cloudhil",
         "action": "successful flash on a real board",
-        "identity": "API key, else the person named for a listed job, else voucher, else hashed address",
+        "identity": "API key (or the person named for a listed key), else the person named for a listed job, else voucher, else hashed address",
         "weeks": weeks,
         "users": len(seen),
         "returning": sum(1 for n in seen.values() if n >= 2),

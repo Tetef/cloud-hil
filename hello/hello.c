@@ -60,7 +60,7 @@ static void uart_putc(char c) {
     REG(0x40004828u) = (uint8_t)c; /* TDR */
 }
 #elif MAILBOX == 0x2003FF00u
-/* LPC55S69-EVK: Flexcomm0 USART on PIO0_30 (TX) / PIO0_29 (RX), to the LPC-LINK2 VCOM. FRO 12 MHz. */
+/* LPC55S69-EVK: Flexcomm0 USART on PIO0_30 (TX) / PIO0_29 (RX), to the LPC-LINK2 VCOM. UART clock: FRO 12 MHz (the CPU itself starts at 48 MHz). */
 #define BOARD "lpc55569-evk"
 static void uart_init(void) {
     REG(0x40000220u) = 1u << 13; /* AHBCLKCTRLSET0: IOCON */

@@ -23,12 +23,12 @@ def clean_rate_limit():
 
 def test_docs_closed_and_openapi_public_in_prod():
     with TestClient(app, base_url="https://cloudhil.com") as client:
-        # Swagger UI and ReDoc stay closed; /docs points to the quickstart.
+        # Swagger UI and ReDoc stay closed; /docs points to the API page, written from the schema.
         for closed in ("/redoc", "/api/docs", "/api/redoc"):
             assert client.get(closed).status_code == 404, closed
-        for old, target in (("/docs", "/quickstart"), ("/fr/docs", "/fr/quickstart")):
+        for old, target in (("/docs", "/api"), ("/fr/docs", "/fr/api")):
             r = client.get(old, follow_redirects=False)
-            assert r.status_code == 301 and r.headers["location"] == target
+            assert r.status_code == 302 and r.headers["location"] == target
         # Read-only schema is public and lists no admin route.
         schema = client.get("/openapi.json")
         assert schema.status_code == 200

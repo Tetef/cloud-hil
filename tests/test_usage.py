@@ -187,6 +187,35 @@ def test_a_flash_without_a_key_counts_when_the_owner_names_the_job(tmp_path):
     assert [(e["reason"], e["flashes"]) for e in rep["excluded"]] == [("ip: office", 1)]   # the owner's own run
 
 
+def test_one_label_on_a_key_and_on_a_job_is_one_person_who_returns(tmp_path):
+    """Seen on 2026-12-09: a colleague flashed with a key one day and without it the next, from
+    the excluded office address. Named once, the two are one user, and another week is a return."""
+    office = "203.0.113.40"
+    _, w46, _ = usage.week_bounds("2026-W46")
+    _, w47, end47 = usage.week_bounds("2026-W47")
+    job = f"{0xB1:016x}"
+    _line("with-the-key", key="c" * 64, voucher="", ip=office, ts=w46 + 3600)
+    _line(job, key=None, voucher="", ip=office, ts=w47 + 3600)
+    local = tmp_path / "local.toml"
+    local.write_text(f'[[exclude]]\nip = "{office}"\nreason = "office"\n')
+    invited = tmp_path / "includes.toml"
+    conn = sqlite3.connect(str(store.DB))
+
+    def count(key_block):
+        invited.write_text(key_block + f'[[include]]\njob = "{job}"\nwho = "col-2"\nreason = "no key that day"\n')
+        got = usage.totals(conn, w46, end47 - 1, usage.load_exclusions([usage.EXCLUSIONS, local, invited]))
+        return got["users"], got["returning"]
+
+    # no label on the key: the count sees two people and no return
+    assert count('[[include]]\nkey = "cccccccc"\nreason = "colleague"\n') == (2, 0)
+    # the same label, whatever its case: one person, active on two different weeks
+    assert count('[[include]]\nkey = "cccccccc"\nwho = "Col-2"\nreason = "colleague"\n') == (1, 1)
+    excl = usage.load_exclusions([usage.EXCLUSIONS, local, invited])
+    rows = store.usage_ledger(w46, end47)["rows"]
+    assert {usage.identity(r, excl) for r in rows} == {"invited:col-2"}
+    conn.close()
+
+
 def test_the_invited_list_is_a_local_file_that_is_never_committed():
     assert usage.INCLUSIONS_LOCAL.name == "usage-includes.local.toml"
     assert "config/usage-includes.local.toml" in (REPO / ".gitignore").read_text(encoding="utf-8")

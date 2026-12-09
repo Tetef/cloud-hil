@@ -34,8 +34,10 @@ class _Bench:
         self.wait, self.refuse, self.start = wait, refuse, start
         self.calls: list[dict] = []
 
-    def __call__(self, request, board, firmware, uart_seconds, session, *, key_hash, selftest=False, preset=None):
-        self.calls.append({"board": board, "uart_seconds": uart_seconds, "preset": preset, "bytes": firmware.file.read()})
+    def __call__(self, request, board, firmware, uart_seconds, session, *, key_hash, selftest=False, preset=None, caches=False):
+        self.calls.append(
+            {"board": board, "uart_seconds": uart_seconds, "preset": preset, "caches": caches, "bytes": firmware.file.read()}
+        )
         if self.refuse is not None and not self.start:
             raise self.refuse
         if preset and preset.get("on_start"):
@@ -313,7 +315,7 @@ if __name__ == "__main__":
 class DetachedRunTest(unittest.TestCase):
     """Above 20 s the runner is started detached on the flash host and read back afterwards."""
 
-    def _run(self, answers, run_s=40.0, tag="0123456789abcdef"):
+    def _run(self, answers, run_s=40.0, tag="0123456789abcdef", alive=True):
         import subprocess as sp
 
         from cloudhil import app as appmod
@@ -337,6 +339,7 @@ class DetachedRunTest(unittest.TestCase):
             patch("cloudhil.app.subprocess.run", fake),
             patch("cloudhil.app.time.sleep", nap),
             patch("cloudhil.app.time.monotonic", lambda: clock["t"]),
+            patch("cloudhil.app._host_link_alive", lambda: alive),
         ):
             got = appmod._pi_json_run(["py", "runner", "lpc-flash", "--elf", "/tmp/x y.elf"], run_s, tag)
         return got, calls, clock["t"]
@@ -372,12 +375,31 @@ class DetachedRunTest(unittest.TestCase):
         self.assertEqual(got["parsed"]["error"], "RuntimeError: x")
         self.assertEqual(got["returncode"], 1)
 
-    def test_no_answer_ever_ends_at_the_deadline(self):
-        got, calls, waited = self._run([("CLOUDHIL_STARTED\n", "", 0)])
+    def test_host_that_answers_without_a_result_ends_after_the_grace(self):
+        got, calls, waited = self._run([("CLOUDHIL_STARTED\n", "", 0)])  # then CLOUDHIL_WAIT for ever
         self.assertFalse(got["ok"])
-        self.assertIn("no answer from the run within 190 s", got["detail"])
-        self.assertIn("CLOUDHIL_EXIT 255", got["detail"])
+        self.assertIn("has no answer from the run", got["detail"])
+        self.assertEqual(got["returncode"], 1)  # the run is lost; the link is not
         self.assertLess(waited, 40.0 + 150.0 + 10.0)
+
+    def test_host_that_does_not_answer_is_waited_for_much_longer(self):
+        import subprocess as sp
+
+        down = [sp.TimeoutExpired("ssh", 15)] * 60  # four minutes without the host, past the short grace
+        done = 'CLOUDHIL_DONE 0\n{"ok": true}\n'
+        got, calls, waited = self._run([("CLOUDHIL_STARTED\n", "", 0), *down, (done, "", 0)])
+        self.assertTrue(got["ok"], got)
+        self.assertEqual(got["host_link"]["reads_lost"], 60)
+        self.assertGreater(waited, 40.0 + 150.0)
+
+    def test_host_that_never_comes_back_ends_as_a_lost_host(self):
+        import subprocess as sp
+
+        got, calls, waited = self._run([("CLOUDHIL_STARTED\n", "", 0), *([sp.TimeoutExpired("ssh", 15)] * 400)])
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["returncode"], 255)
+        self.assertIn("no answer from the flash host within 940 s", got["detail"])
+        self.assertIn("CLOUDHIL_EXIT 255", got["detail"])
 
     def test_start_that_fails_is_not_waited_for(self):
         got, calls, waited = self._run([("", "ssh: no route", 255)])
@@ -390,4 +412,51 @@ class DetachedRunTest(unittest.TestCase):
         got, calls, _ = self._run([], tag="x; rm -rf /")
         self.assertFalse(got["ok"])
         self.assertEqual(calls, [])
+
+    def test_link_is_counted_during_the_run(self):
+        done = 'CLOUDHIL_DONE 0\n{"ok": true}\n'
+        got, _, _ = self._run([("CLOUDHIL_STARTED\n", "", 0), (done, "", 0)], run_s=120.0, alive=False)
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["host_link"], {"checks": 5, "lost": 5, "reads_lost": 0})
+        got, _, _ = self._run([("CLOUDHIL_STARTED\n", "", 0), (done, "", 0)], run_s=120.0, alive=True)
+        self.assertEqual(got["host_link"]["lost"], 0)
+
+
+class DetachedShellTest(unittest.TestCase):
+    """The wrapper itself, run by a real shell on this machine in place of the flash host."""
+
+    def _go(self, cmd, run_s=21.0):
+        tag = secrets.token_hex(8)
+        real_sleep = time.sleep
+
+        def nap(s):
+            real_sleep(min(s, 0.2))  # the run is short here; the waits are not what is tested
+
+        with (
+            patch("cloudhil.app.PI_SSH", ["sh", "-c"]),
+            patch("cloudhil.app._host_link_alive", lambda: True),
+            patch("cloudhil.app._wait_run", lambda run_s, t0: {"checks": 0, "lost": 0}),
+            patch("cloudhil.app.time.sleep", nap),
+        ):
+            got = appmod._run_detached(cmd, run_s, tag)
+        for ext in ("", ".part", ".err", ".rc"):
+            self.assertFalse(os.path.exists(f"/tmp/cloudhil-{tag}.run{ext}"), ext)  # nothing is left behind
+        return got
+
+    def test_output_error_and_status_come_back(self):
+        got = self._go("echo one; echo two >&2; sleep 0.3; echo three")
+        self.assertEqual(got["stdout"].split(), ["one", "three"])
+        self.assertEqual(got["stderr"].strip(), "two")
+        self.assertEqual(got["returncode"], 0)
+
+    def test_a_script_that_exits_by_itself_still_reports(self):
+        # the programmer's script ends with `exit $rc`: it must not skip the status file
+        got = self._go("echo CLOUDHIL_UART '{}'; rc=3; exit $rc")
+        self.assertEqual(got["returncode"], 3)
+        self.assertIn("CLOUDHIL_UART", got["stdout"])
+
+    def test_background_job_and_wait_as_in_the_programmer_script(self):
+        got = self._go("(sleep 0.2; echo late) > /dev/null & n=0; while [ $n -lt 2 ]; do n=$((n+1)); done; echo ran $n; wait; exit 0")
+        self.assertEqual(got["stdout"].strip(), "ran 2")
+        self.assertEqual(got["returncode"], 0)
 

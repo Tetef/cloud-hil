@@ -70,6 +70,8 @@ sleep 145; curl -sS "https://cloudhil.tech/api/v1/jobs/<job>?token=cr_..."
 
 Serial output of a long run: `summary.serial` (also `result.uart.text`) holds the first 2000 characters; when it is longer, `summary.serial_tail` (also `result.uart.tail`) holds the last 2000 and `summary.serial_bytes` the total. Print the result last, or write it in the mailbox. Runs longer than 20 seconds share 30 minutes of run time per hour and per caller (a key, or an address without a key); beyond that the POST answers 429 `RATE_LIMIT`. While a long run holds the bench, a short flash gets 429 `BOARD_BUSY` with `retry_after_s`. Through MCP, `flash_elf` with `uart_seconds` above 20 returns the same running answer; call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
 
+When the bench host cannot be reached at the end of a long run, the job stays `running` until the host is back (up to 15 minutes): keep reading `result_url` every `poll_after_s`. If the result could never be read back, the job ends as `flash_failed` with `result.host_lost: true`: what the firmware did is unknown, send the job again. A summary that says "board not erased yet" means the bench could not erase the board at once: the board is given to nobody else until it is erased, and the erase is tried again without you.
+
 Bench state before you flash: `curl -sS https://cloudhil.tech/api/v1/status` gives `bench_state` (`online`, `degraded`, `offline` or `unknown`) and a `state` per board (`ready` means it can be flashed now).
 
 If the flash host is down the API returns 503 `HOST_UNREACHABLE`; nothing is counted against your daily limit.
@@ -118,10 +120,12 @@ No firmware and no API key in `note` (max 500 characters).
 
 ## Boards
 
-- `nucleo-f4` — NUCLEO-F429ZI — mailbox `0x2002FF00`
-- `disco-h7` — STM32H735G-DK — mailbox `0x2001FF00` — linker `https://cloudhil.tech/hello/src/h7.ld`
-- `nucleo-n6` — NUCLEO-N657X0-Q — ELF only, vectors `0x34180400`, mailbox `0x341C0000` — see AGENTS.md « nucleo-n6 build recipe » and `https://cloudhil.tech/hello/src/n6.ld`
-- `lpc55569-evk` — LPC55S69 — ELF only, flash below `0x9DE00`, mailbox `0x2003FF00` — linker `https://cloudhil.tech/hello/src/lpc.ld`
+- `nucleo-f4` — NUCLEO-F429ZI — mailbox `0x2002FF00` — starts at 16 MHz (HSI), no CPU cache
+- `disco-h7` — STM32H735G-DK — mailbox `0x2001FF00` — linker `https://cloudhil.tech/hello/src/h7.ld` — starts at 64 MHz (HSI), caches off; add `-F caches=on` to the flash to start with the instruction and data caches on (your code cannot turn them on itself on this board)
+- `nucleo-n6` — NUCLEO-N657X0-Q — ELF only, vectors `0x34180400`, mailbox `0x341C0000` — see AGENTS.md « nucleo-n6 build recipe » and `https://cloudhil.tech/hello/src/n6.ld` — starts at 64 MHz (HSI), caches off (your code can turn them on)
+- `lpc55569-evk` — LPC55S69 — ELF only, flash below `0x9DE00`, mailbox `0x2003FF00` — linker `https://cloudhil.tech/hello/src/lpc.ld` — starts at 48 MHz (FRO 96 MHz divided by 2; the 12 MHz in the hello is its UART clock), no CPU cache
+
+Nothing sets up a PLL before your code: each board runs on its internal oscillator, at the speed above. `GET /api/v1/boards` gives `clock_hz`, `clock` and `caches` for each board. When you report a timing, say the clock and the cache state (`result.caches` on `disco-h7`).
 
 The same `hello.c` is used for every board. Pass `-DMAILBOX=` with that board's base.
 
