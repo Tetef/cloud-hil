@@ -3455,6 +3455,24 @@ def internal_usage_totals(request: Request, since: int = 0):
     return store.usage_totals(since, now)
 
 
+_origin_lists: tuple[float, dict] | None = None
+
+
+@app.get("/api/v1/usage/origin", include_in_schema=False)
+def usage_origin(request: Request):
+    """Would a flash sent without a key from the caller's own address count as an outside user?
+
+    One yes or no, nothing kept. It lets the weekly count be checked from outside: an
+    unknown network must read true, this machine and the listed addresses false.
+    The lists are read at most once a minute: the route is open to anybody.
+    """
+    global _origin_lists
+    now = time.monotonic()
+    if _origin_lists is None or now - _origin_lists[0] > 60:
+        _origin_lists = (now, usage.load_exclusions())
+    return {"counted": usage.would_count(_client_ip(request), _origin_lists[1])}
+
+
 def _loopback_only(request: Request) -> None:
     """404 unless the caller is on this machine and did not come through nginx."""
     peer = request.scope.get("client") or ("", 0)

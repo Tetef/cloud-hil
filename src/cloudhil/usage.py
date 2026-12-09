@@ -296,6 +296,22 @@ def why_excluded(row: dict, excl: dict) -> str | None:
     return None
 
 
+def would_count(address: str | None, excl: dict) -> bool:
+    """Would a flash sent without a key from this address count as an outside user?
+
+    Same rule as the weekly count: the address class and the listed addresses decide.
+    """
+    row = {
+        "key": "",
+        "key_prefix": "",
+        "voucher": "",
+        "job": "",
+        "ip": fingerprint(address),
+        "scope": ip_scope(address),
+    }
+    return why_excluded(row, excl) is None
+
+
 def keys_seen_at_excluded_places(rows: list[dict], excl: dict) -> set[str]:
     """Keys that flashed at least once from an excluded address or network.
 

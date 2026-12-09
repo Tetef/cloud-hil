@@ -338,6 +338,31 @@ def test_totals_route_gives_numbers_only_and_counts_returns():
         assert remote.get("/internal/usage-totals").status_code == 404
 
 
+def test_origin_route_says_whether_a_flash_from_here_would_count():
+    """The check from outside: an unknown network reads true, ours and this machine false."""
+    appmod._origin_lists = None
+    with TestClient(appmod.app, client=("127.0.0.1", 50000)) as c:
+        def counted(ip):
+            r = c.get("/api/v1/usage/origin", headers={"X-Real-IP": ip} if ip else {})
+            assert r.status_code == 200, r.text
+            assert set(r.json()) == {"counted"}                # one yes or no, nothing else
+            return r.json()["counted"]
+
+        assert counted(OUTSIDE) is True
+        assert counted(VPS) is False                           # listed: ours
+        assert counted("") is False                            # this machine, no proxy
+        assert counted("10.1.2.3") is False                    # a private network
+        # the same answer as the count itself for a flash without a key from these addresses
+        _line("o1", key="", voucher="", ip=OUTSIDE)
+        _line("x1", key="", voucher="", ip=VPS)
+        rep = _report()
+        assert rep["outside_users"] == 1 and rep["counted_flashes"] == 1
+        assert sum(e["flashes"] for e in rep["excluded"]) == 1
+        # the route is not part of the documented API
+        assert "/api/v1/usage/origin" not in c.get("/openapi.json").json()["paths"]
+    appmod._origin_lists = None
+
+
 def test_a_closed_private_list_is_reported_not_fatal(tmp_path):
     closed = tmp_path / "closed.toml"
     closed.write_text('[[exclude]]\nip = "203.0.113.9"\nreason = "home"\n')
