@@ -74,7 +74,7 @@
             <li><a href="https://tinab.com/contact">{% if lang == 'fr' %}Contact{% else %}Contact{% endif %}</a></li>
             <li><a href="{{ pfx }}/privacy">{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</a></li>
             <li><a href="{{ pfx }}/terms">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</a></li>
-            <li><a href="https://tinab.com/mentions-legales/">{% if lang == 'fr' %}Mentions légales{% else %}Legal notice{% endif %}</a></li>
+            <li><a href="{% if lang == 'fr' %}https://tinab.tech/fr/legal/mentions{% else %}https://tinab.tech/legal/mentions{% endif %}">{% if lang == 'fr' %}Mentions légales{% else %}Legal notice{% endif %}</a></li>
             <li><a href="{{ pfx }}/api">API</a></li>
           </ul>
         </div>

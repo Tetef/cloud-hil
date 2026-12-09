@@ -84,3 +84,12 @@ def test_menu_after_the_change_of_2026_12_09(client):
         assert hero.count("claude mcp add") == 1 and "claude mcp add" in agents_only
         humans = hero.split('<div data-aud="humans">')[1].split('<div data-aud="agents" hidden>')[0]
         assert 'class="track"' in humans and "claude mcp add" not in humans
+
+
+def test_the_legal_notice_link_of_the_footer_leads_to_a_page_that_exists(client):
+    """The earlier address (tinab.com/mentions-legales/) answered 404 since the site moved to .tech."""
+    for path, target in (("/", "https://tinab.tech/legal/mentions"), ("/fr/", "https://tinab.tech/fr/legal/mentions"),
+                         ("/api", "https://tinab.tech/legal/mentions"), ("/quickstart", "https://tinab.tech/legal/mentions")):
+        page = client.get(path).text
+        assert "mentions-legales" not in page, path
+        assert f'<a href="{target}">' in page, path
