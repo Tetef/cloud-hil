@@ -28,7 +28,7 @@
 {% block body %}
 <section class="hero">
   <div class="wrap">
-    <p class="eyebrow">{% if fr %}Guide · vérifié le 16 novembre 2026{% else %}Guide · checked on 16 November 2026{% endif %}</p>
+    <p class="eyebrow">{% if fr %}Guide · simulateurs vérifiés le 16 novembre 2026{% else %}Guide · simulators checked on 16 November 2026{% endif %}</p>
     <h1>{{ h1 }}</h1>
     <p class="lead">{% if fr %}Sans carte sur le bureau, vous avez deux voies : simuler le microcontrôleur sur votre machine, ou envoyer le firmware sur une vraie carte branchée ailleurs. Les deux se complètent. Cette page dit ce que chaque outil couvre, y compris quand il vaut mieux ne pas utiliser Cloudhil.{% else %}With no board on the desk you have two routes: simulate the microcontroller on your machine, or send the firmware to a real board wired somewhere else. They complement each other. This page says what each tool covers, including when Cloudhil is the wrong choice.{% endif %}</p>
   </div>
@@ -102,7 +102,7 @@
     <div class="band">
       <div>
         <h2>{% if fr %}Essayer sur une vraie carte{% else %}Try it on a real board{% endif %}</h2>
-        <p>{% if fr %}Une clé d'agent et un fichier ELF : le premier essai prend cinq minutes.{% else %}An agent key and an ELF file: the first run takes five minutes.{% endif %}</p>
+        <p>{% if fr %}Un fichier ELF, sans compte ni clé : le premier essai prend cinq minutes.{% else %}An ELF file, no account and no key: the first run takes five minutes.{% endif %}</p>
       </div>
       <a class="btn btn-primary" href="{{ p }}/quickstart">{% if fr %}Flash manuel{% else %}Manual flash{% endif %}</a>
     </div>

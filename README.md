@@ -91,7 +91,7 @@ Longer runs (`uart_seconds` above 20, up to 600) answer 202 at once; read the jo
 Optional: `POST /api/v1/agents/register` → Bearer `ch_…`, needed only for `session` and to go beyond 30 flashes per hour from one address.  
 Optional feedback: `POST /api/v1/waitlist` `kind=agent` field `note`
 
-Boards: `nucleo-n6` (NUCLEO-N657X0-Q), `disco-h7` (STM32H735G-DK), `nucleo-f4` (NUCLEO-F429ZI), `lpc55569-evk` (LPCXpresso55569).
+Boards: `nucleo-n6` (NUCLEO-N657X0-Q), `disco-h7` (STM32H735G-DK), `nucleo-f4` (NUCLEO-F429ZI), `lpc55569-evk` (LPCXpresso55S69).
 
 ## This repository
 

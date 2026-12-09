@@ -64,7 +64,7 @@ Layout at `mailbox_base` (same on every board):
 - `nucleo-n6` — NUCLEO-N657X0-Q / STM32N657X0 (M55). ELF only. Vectors **0x34180400**, mailbox **0x341C0000**. AXISRAM. No on-chip flash.
 - `disco-h7` — STM32H735G-DK / STM32H735 (M7). User ELF **0x08000000**. Mailbox **0x2001FF00** (DTCM). MPU trampoline in DTCM @ 0x20000000: FLASH regs + DMA denied. Do not put user code in DTCM stub (0x20000000–0x20000800).
 - `nucleo-f4` — NUCLEO-F429ZI / STM32F429ZI (M4). User ELF **0x08000000**. Mailbox **0x2002FF00** (SRAM3). MPU trampoline in SRAM3 @ 0x2002F000 (2 KiB, CCM cannot execute code): FLASH regs + DMA denied. Do not use 0x2002F000–0x2002F7FF.
-- `lpc55569-evk` — NXP LPCXpresso55569 / LPC55S69 (M33). ELF only. Flash **0x00000000–0x0009D000** (never PFR/CMPA/CFPA `0x9DE00+`). Mailbox **0x2003FF00**.
+- `lpc55569-evk` — NXP LPCXpresso55S69 / LPC55S69 (M33). ELF only. Flash **0x00000000–0x0009D000** (never PFR/CMPA/CFPA `0x9DE00+`). Mailbox **0x2003FF00**.
 
 Clock and caches when your code starts. Nothing sets up a PLL before your code: every board runs on its internal oscillator, far below its top speed. `GET /api/v1/boards` gives the same facts in `clock_hz`, `clock` and `caches`. Every successful result repeats the clock in `summary.clock_hz_at_start` and in its summary sentence: use that number to turn cycles into time, not a clock you chose for a peripheral.
 
@@ -249,7 +249,7 @@ Old clients that still send a `voucher` field are fine: it is deprecated, accept
 
 1. `GET /api/v1/boards` — use `mailbox_base`; skip quarantined
 2. Compile hello locally (preferred). With no compiler, skip to step 3 and send `source=@...` in place of `firmware`
-3. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` (or `source=@file.c`, see below) `uart_seconds` 0 to 600; use `uart_seconds=2` for a first hello (the default is 20, and 2 is enough for a hello). On `disco-h7`, `caches=on` starts your code with the CPU caches enabled (default `off`, see "MPU trampoline"). Free, no key. Oneshot erases after the bulletin. The answer already holds `summary` and `result`, plus `result_token` (`cr_...`) and `result_url`
+3. `POST /api/v1/jobs/flash` multipart `board` + `firmware=@file.elf` (or `source=@file.c`, see below) `uart_seconds` 0 to 600; use `uart_seconds=2` for a first hello (the default is 20, and 2 is enough for a hello). On `disco-h7`, `caches=on` starts your code with the CPU caches enabled (default `off`, see "MPU trampoline"). Free, no key. Oneshot erases after the run. The answer already holds `summary` and `result`, plus `result_token` (`cr_...`) and `result_url`
 4. Read the job again later: `GET result_url`, that is `GET /api/v1/jobs/{id}?token=<result_token>` (or the token as `Authorization: Bearer cr_...`) → `summary` (verdict, serial, mailbox, duration, cause), then `result.mailbox` / `result.uart` / `result.erased`
 
 **Run longer than 20 s (up to 10 minutes).** `uart_seconds` goes up to 600. Above 20 the POST does not wait: it answers HTTP 202 within a few seconds with `status` (`queued` or `running`), `job`, `result_token`, `result_url` and `poll_after_s`. Wait that many seconds, `GET result_url`, and repeat while `status` is `queued` or `running`; the final answer is the usual job (`summary`, `result`, `log`). Refusals known at once (bad image, unknown board, rate limit) still come back on the POST.

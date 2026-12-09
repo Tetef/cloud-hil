@@ -993,7 +993,7 @@ Boards (eval):
 - nucleo-n6 — NUCLEO-N657X0-Q / STM32N657X0 (Cortex-M55). AXISRAM vectors 0x34180400. Mailbox 0x341C0000 (out@+0 pass@+0x10 fail@+0x14 magic@+0x18 NNOK). gcc: -mcpu=cortex-m55 -mthumb -mfloat-abi=hard -mfpu=auto -O2 -ffreestanding -nostdlib -T n6.ld. ROM 0x34180400 255K, RAM 0x341C0000 256K, _estack top. VTOR 0xE000ED08=0x34180400, FPU CPACR |= 0xF<<20. Do not POST n6-nn/nn.elf. Starts at 64 MHz (HSI), caches off; your code is privileged here and can turn them on itself.
 - disco-h7 — STM32H735G-DK / STM32H735 (Cortex-M7). User ELF 0x08000000. Mailbox 0x2001FF00 (DTCM). MPU trampoline. USART3 PD8/PD9 115200 optional. Starts at 64 MHz (HSI, no PLL), caches off; your code cannot turn them on: send caches=on with the flash to start with the instruction and data caches enabled (result.caches says which state ran).
 - nucleo-f4 — NUCLEO-F429ZI / STM32F429ZI (Cortex-M4). User ELF 0x08000000. Mailbox 0x2002FF00 (SRAM3). MPU trampoline. USART3 PD8/PD9 115200 optional. Starts at 16 MHz (HSI, no PLL); no CPU cache.
-- lpc55569-evk — NXP LPCXpresso55569 / LPC55S69 (Cortex-M33). Flash < 0x9DE00. Mailbox 0x2003FF00. ELF only. Flexcomm0 PIO0_30/29 VCP optional. Starts at 48 MHz (FRO 96 MHz divided by 2; the 12 MHz in the hello is its UART clock); no CPU cache.
+- lpc55569-evk — NXP LPCXpresso55S69 / LPC55S69 (Cortex-M33). Flash < 0x9DE00. Mailbox 0x2003FF00. ELF only. Flexcomm0 PIO0_30/29 VCP optional. Starts at 48 MHz (FRO 96 MHz divided by 2; the 12 MHz in the hello is its UART clock); no CPU cache.
 
 The debug probe is never exposed: no GDB, no SWD tunnel, no SSH, no Pi/VPS shell. Flash is an HTTP job; OpenOCD/pyocd run on the Pi and exit.
 
@@ -1906,7 +1906,7 @@ _JOB_EXAMPLE = {
     "id": "edd3df0059093181",
     "ts": 1794873600,
     "board": "nucleo-f4",
-    "status": "done",
+    "status": "ok",
     "summary": _SUMMARY_EXAMPLE,
     "result": _RESULT_EXAMPLE,
     "log": "** Programming Started **\n** Programming Finished **\n** Verify Started **\n** Verified OK **",

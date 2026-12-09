@@ -1,6 +1,6 @@
 # cloudhil-mcp
 
-MCP stdio server for [Cloudhil](https://cloudhil.tech): flash an STM32 / LPC ELF on real boards (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). This stdio server sends a local ELF: compile it on your machine. The remote server below can also build C sources on the bench (`sources` argument of `flash_elf`), for a machine with no compiler.
+MCP stdio server for [Cloudhil](https://cloudhil.tech): flash an STM32 / LPC ELF on real boards (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55S69). This stdio server sends a local ELF: compile it on your machine. The remote server below can also build C sources on the bench (`sources` argument of `flash_elf`), for a machine with no compiler.
 
 <!-- mcp-name: io.github.Tetef/cloudhil -->
 

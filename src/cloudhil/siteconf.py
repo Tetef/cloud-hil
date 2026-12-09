@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 DEFAULT = "https://cloudhil.com"
 # Hard-coded name found in served files and templates; replaced by the canonical one on output.
@@ -48,7 +48,8 @@ def sub(text: str) -> str:
     """Replace the hard-coded name by the canonical one (no-op with the default setting)."""
     if _canonical == LEGACY:
         return text
-    return text.replace(LEGACY, _canonical)
+    # Also the name written inside another address (the "add connector" link carries it URL-encoded).
+    return text.replace(LEGACY, _canonical).replace(quote(LEGACY, safe=""), quote(_canonical, safe=""))
 
 
 def _host(url: str) -> str:

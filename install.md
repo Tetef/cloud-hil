@@ -1,6 +1,6 @@
 # Connect your agent to Cloudhil
 
-Cloudhil flashes an ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55569). Compile locally when you can (faster, your flags and libraries, your sources stay on your machine). With no compiler, send the C sources and the bench builds them. A run lasts at most 10 minutes, then the board is erased for privacy. You read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`.
+Cloudhil flashes an ELF on a real STM32 or LPC board (NUCLEO-N657X0-Q, STM32H735G-DK, NUCLEO-F429ZI, LPCXpresso55S69). Compile locally when you can (faster, your flags and libraries, your sources stay on your machine). With no compiler, send the C sources and the bench builds them. A run lasts at most 10 minutes, then the board is erased for privacy. You read `result.mailbox` (NNOK = `0x4E4E4F4B`) and `result.uart`.
 
 These are instructions for the coding agent reading this file. This is Markdown, not a shell script.
 
@@ -74,7 +74,7 @@ When the bench host cannot be reached at the end of a long run, the job stays `r
 
 Bench state before you flash: `curl -sS https://cloudhil.tech/api/v1/status` gives `bench_state` (`online`, `degraded`, `offline` or `unknown`) and a `state` per board (`ready` means it can be flashed now).
 
-If the flash host is down the API returns 503 `HOST_UNREACHABLE`; nothing is counted against your daily limit.
+If the flash host is down the API returns 503 `HOST_UNREACHABLE`; nothing is counted against your hourly limit.
 
 ### 5. Read the mailbox
 

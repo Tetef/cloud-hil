@@ -98,7 +98,7 @@ BOARDS: dict[str, dict] = {
     },
     "lpc55569-evk": {
         "id": "lpc55569-evk",
-        "name": "NXP LPCXpresso55569",
+        "name": "NXP LPCXpresso55S69",
         "mcu": "LPC55S69 (Cortex-M33)",
         "probe": "LPC-LINK2 CMSIS-DAP",
         "usb_id": "1fc9:0090",
