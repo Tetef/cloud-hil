@@ -23,10 +23,12 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi import Path as PathParam
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from cloudhil import __version__, siteconf, store, usage
@@ -3729,6 +3731,33 @@ def admin_quarantine(request: Request, x_admin_token: Annotated[str | None, Head
 
 def _html_page(request: Request, template: str, lang: str, path: str, redirect: bool = True):
     return _render(request, template, _page_i18n(lang, path), redirect=redirect)
+
+
+# A person who follows a dead link (search engines still list addresses of the earlier site)
+# gets a page with the menu, not the bare JSON line. Programs keep the JSON answer they had:
+# anything under an API or file address, any request that does not ask for HTML, and any
+# 404 that carries its own message.
+_MACHINE_PATHS = ("/api/", "/mcp", "/admin", "/internal/", "/.well-known/", "/oauth/", "/static/", "/fonts/")
+_FILE_SUFFIX = re.compile(
+    r"\.(json|md|txt|xml|png|jpe?g|gif|svg|ico|webp|js|css|map|woff2?|pdf|zip|apk|ya?ml|webmanifest)$", re.I
+)
+
+
+def _wants_page(request: Request) -> bool:
+    if request.method != "GET" or "text/html" not in (request.headers.get("accept") or "").lower():
+        return False
+    path = request.url.path
+    if path.startswith("/fr/"):
+        path = path[3:]
+    return not path.startswith(_MACHINE_PATHS) and not _FILE_SUFFIX.search(path)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _not_found_page(request: Request, exc: StarletteHTTPException):
+    if exc.status_code == 404 and exc.detail == "Not Found" and _wants_page(request):
+        lang = "fr" if request.url.path.startswith("/fr/") else "en"
+        return _render(request, "notfound.html", _page_i18n(lang, ""), status_code=404, redirect=False)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/privacy", response_class=HTMLResponse)

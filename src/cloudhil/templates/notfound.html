@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if lang == 'fr' %}Page introuvable — Cloudhil{% else %}Page not found — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if lang == 'fr' %}Cette adresse ne mène à aucune page de Cloudhil.{% else %}This address leads to no page of Cloudhil.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero"><div class="wrap">
+  <p class="eyebrow">404</p>
+  <h1>{% if lang == 'fr' %}Rien à cette adresse{% else %}Nothing at this address{% endif %}</h1>
+  <p class="lead">{% if lang == 'fr' %}Cette page n’existe pas, ou n’existe plus.{% else %}This page does not exist, or no longer does.{% endif %}</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="{{ pfx }}/">{% if lang == 'fr' %}Accueil{% else %}Home{% endif %}</a>
+    <a class="btn btn-ghost" href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Flash manuel{% else %}Manual flash{% endif %}</a>
+    <a class="btn btn-ghost" href="{{ pfx }}/api">API</a>
+  </div>
+</div></section>
+{% endblock %}

@@ -93,3 +93,25 @@ def test_the_legal_notice_link_of_the_footer_leads_to_a_page_that_exists(client)
         page = client.get(path).text
         assert "mentions-legales" not in page, path
         assert f'<a href="{target}">' in page, path
+
+
+BROWSER = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+
+def test_a_dead_address_shows_a_page_to_a_person(client):
+    en = client.get("/boards", headers=BROWSER)
+    assert en.status_code == 404 and en.headers["content-type"].startswith("text/html")
+    assert "Nothing at this address" in en.text and 'href="/quickstart"' in en.text and 'href="/api"' in en.text
+    fr = client.get("/fr/cartes.html", headers=BROWSER)
+    assert fr.status_code == 404 and "Rien à cette adresse" in fr.text and 'href="/fr/quickstart"' in fr.text
+    for gone in ("Pay With Prompt", "voucher", "Quick start", "First flash"):
+        assert gone not in en.text, gone
+
+
+def test_programs_keep_the_json_answer_on_a_dead_address(client):
+    assert client.get("/boards").json() == {"detail": "Not Found"}              # no HTML asked: as before
+    for path in ("/api/v1/no-such-route", "/.well-known/nothing", "/logo.png", "/notes.md", "/fr/notes.md"):
+        r = client.get(path, headers=BROWSER)                                      # API and file addresses: as before
+        assert r.status_code == 404 and r.json() == {"detail": "Not Found"}, path
+    assert not client.get("/mcp/nothing", headers=BROWSER).headers.get("content-type", "").startswith("text/html")
+    assert client.post("/boards", headers=BROWSER).json() == {"detail": "Not Found"}
