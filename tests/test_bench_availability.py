@@ -196,3 +196,48 @@ def test_the_shared_connection_is_left_out_when_it_cannot_work(monkeypatch):
         monkeypatch.setattr(appmod.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
         appmod._drop_ssh_mux()
         assert seen == [], case
+
+
+def test_bench_info_asks_the_host_at_most_once_a_minute(bench, monkeypatch):
+    """The info request is heavy on the bench host: a caller that polls gets the kept answer."""
+    calls = []
+
+    def fake_pi_json(args, timeout=0):
+        calls.append(args[-1])
+        return {"ok": True, "parsed": {"ok": True, "uptime_s": 100 + len(calls)}}
+
+    monkeypatch.setattr(appmod, "_pi_reachable", lambda: True)
+    monkeypatch.setattr(appmod, "_ensure_pi_runner", lambda: None)
+    monkeypatch.setattr(appmod, "_pi_json", fake_pi_json)
+    monkeypatch.setitem(appmod._bench_info_last, "kept", (0.0, None))
+    with TestClient(appmod.app, base_url="https://cloudhil.com", client=("127.0.0.1", 50000)) as local:
+        first = local.get("/internal/bench-info").json()
+        second = local.get("/internal/bench-info").json()
+        third = local.get("/internal/bench-info").json()
+        assert calls == ["info"]
+        assert first == {"ok": True, "uptime_s": 101} and "cached_s" not in first
+        assert second["uptime_s"] == 101 and second["cached_s"] >= 0 and third["uptime_s"] == 101
+        # a minute later the host is asked again
+        appmod._bench_info_last["kept"] = (time.monotonic() - appmod._BENCH_INFO_TTL - 1, first)
+        fourth = local.get("/internal/bench-info").json()
+        assert calls == ["info", "info"] and fourth == {"ok": True, "uptime_s": 102}
+        # a failed request is not kept: the next call asks again
+        appmod._bench_info_last["kept"] = (time.monotonic() - appmod._BENCH_INFO_TTL - 1, first)
+        monkeypatch.setattr(appmod, "_pi_json", lambda args, timeout=0: {"ok": False, "parsed": None})
+        monkeypatch.setattr(appmod, "_runner_sync_forget", lambda: None)
+        assert local.get("/internal/bench-info").status_code == 502
+        monkeypatch.setattr(appmod, "_pi_json", fake_pi_json)
+        assert local.get("/internal/bench-info").json()["uptime_s"] == 103
+
+
+def test_wifi_signal_is_read_from_the_kernel_when_the_tool_is_missing():
+    text = (
+        "Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE\n"
+        " face | tus | link level noise |  nwid  crypt   frag  retry   misc | beacon | 22\n"
+        " wlan0: 0000   45.  -65.  -256        0      0      0      0      0        0\n"
+    )
+    assert pi_runner._wireless_level(text, "wlan0") == {"quality": "45/70", "signal": "-65 dBm"}
+    assert pi_runner._wireless_level(text, "wlan1") == {}
+    assert pi_runner._wireless_level("not readable: PermissionError", "wlan0") == {}
+    assert pi_runner._wireless_level(" wlan0: 0000\n", "wlan0") == {}
+

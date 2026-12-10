@@ -443,3 +443,145 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
         "exclusion_entries": len(excl["ip_hashes"]) + len(excl["keys"]) + len(excl["vouchers"]),
         "include_entries": len(excl.get("includes", [])) + len(excl.get("include_jobs", {})),
     }
+
+
+# What an outside address did on the way to a flash. The request log (table events, kind
+# 'http') keeps a path, a status and a hashed address: no method, no user agent, no address
+# class. A crawler that fetches a document is therefore counted at that step; the steps that
+# show an intention are boards, hello_binary, registered and the two flash steps.
+# Without the address class, an address on a private network that is not listed one by one
+# cannot be told from an outside one in that log; the service listens on this machine only,
+# so every other request came through nginx with the address nginx saw.
+CONTACT_PATHS: dict[str, tuple[str, ...]] = {
+    "agent_docs": (
+        "/AGENTS.md", "/agents.md", "/SKILL.md", "/skill.md", "/install.md", "/INSTALL.md",
+        "/llms.txt", "/llms-full.txt", "/.cursorrules", "/cursorrules", "/openapi.json",
+        "/server.json", "/.well-known/mcp.json", "/.well-known/ai-plugin.json", "/mcp/cloudhil_mcp.py",
+    ),
+    "manual_pages": ("/quickstart", "/fr/quickstart", "/api", "/fr/api", "/docs", "/fr/docs"),
+    "status_api": ("/api/v1/status",),        # called by the site's own pages in a browser, and by agents
+    "boards": ("/api/v1/boards",),
+    "mcp": ("/mcp",),                         # directories that check the server call it too
+    "registered": ("/api/v1/agents/register",),
+    "flash_sent": ("/api/v1/jobs/flash",),
+}
+_HELLO_PREFIX = "/hello/"                     # the example firmware, fetched to be flashed
+CONTACT_STEPS = (
+    "visited", "agent_docs", "manual_pages", "status_api", "boards", "mcp",
+    "hello_binary", "registered", "flash_sent", "flash_ok",
+)
+# Any answer counts for these (a refused flash is still a flash that was sent); 200 for the rest.
+_ANY_STATUS = {"mcp", "flash_sent"}
+# Except these two: the route was not called as it is meant to be (a GET on the flash route).
+_NOT_A_CALL = (404, 405)
+
+
+def _our_addresses(excl: dict) -> set[str]:
+    """Fingerprints that are ours in the request log: the listed addresses, this machine,
+    and the two placeholders the server writes when a line has no client address."""
+    ours = set(excl["ip_hashes"])
+    ours.update(fingerprint(a) for a in ("127.0.0.1", "::1", "0", "local"))
+    return ours
+
+
+def _contact_week(
+    conn: sqlite3.Connection,
+    start: int,
+    end: int,
+    excl: dict,
+    ours: set[str],
+    our_keys: set[str],
+    statuses: dict[str, int],
+) -> dict[str, set[str]]:
+    steps: dict[str, set[str]] = {name: set() for name in CONTACT_STEPS}
+    if _has_table(conn, "events"):
+        for r in conn.execute(
+            "SELECT DISTINCT ip_hash FROM events WHERE kind='http' AND status=200 AND ts>=? AND ts<?",
+            (start, end),
+        ):
+            if r["ip_hash"] and r["ip_hash"] not in ours:
+                steps["visited"].add(r["ip_hash"])
+        by_path = {path: name for name, paths in CONTACT_PATHS.items() for path in paths}
+        marks = ",".join("?" for _ in by_path)
+        for r in conn.execute(
+            "SELECT ip_hash, path, status, COUNT(*) AS n FROM events WHERE kind='http' AND ts>=? AND ts<? "
+            f"AND (path IN ({marks}) OR path LIKE ?) GROUP BY ip_hash, path, status",
+            (start, end, *by_path, _HELLO_PREFIX + "%"),
+        ):
+            who = r["ip_hash"]
+            if not who or who in ours:
+                continue
+            name = by_path.get(r["path"]) or "hello_binary"
+            if name in _ANY_STATUS and r["status"] in _NOT_A_CALL:
+                continue
+            if name == "flash_sent":
+                code = str(r["status"])
+                statuses[code] = statuses.get(code, 0) + r["n"]
+            if name in _ANY_STATUS or r["status"] == 200:
+                steps[name].add(who)
+    # A flash sent through the MCP endpoint is a line of the flash log, not a request to the flash route.
+    for row in flash_rows(conn, start, end):
+        who = row["ip"]
+        if not who or who in ours or row["scope"] in excl["scopes"]:
+            continue
+        # As in the weekly count: one of our keys or vouchers is ours wherever it flashes from.
+        if why_excluded(row, excl) or (row["key"] and row["key"] in our_keys):
+            continue
+        steps["flash_sent"].add(who)
+        if row["ok"]:
+            steps["flash_ok"].add(who)
+    return steps
+
+
+def contact_totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
+    """Per week, how many outside addresses reached each step on the way to a flash.
+
+    Numbers only: no fingerprint leaves this function. The unit is the hashed address, not
+    the identity of the weekly count: somebody invited who flashes from a listed place is a
+    user there and is absent here, and one person on two networks is two addresses.
+    """
+    conn.row_factory = sqlite3.Row
+    ours = _our_addresses(excl)
+    weeks: list[dict] = []
+    whole: dict[str, set[str]] = {name: set() for name in CONTACT_STEPS}
+    statuses: dict[str, int] = {}
+    monday = dt.datetime.fromtimestamp(since, PARIS).date()
+    monday -= dt.timedelta(days=monday.weekday())
+    first_iso = monday.isocalendar()
+    _, period_start, _ = week_bounds(f"{first_iso.year}-W{first_iso.week:02d}")
+    our_keys = keys_seen_at_excluded_places(flash_rows(conn, period_start, now + 1), excl)
+    for _ in range(MAX_WEEKS):
+        iso = monday.isocalendar()
+        label, start, end = week_bounds(f"{iso.year}-W{iso.week:02d}")
+        if start > now:
+            break
+        steps = _contact_week(conn, start, min(end, now + 1), excl, ours, our_keys, statuses)
+        weeks.append({"week": label, "complete": now >= end, **{k: len(v) for k, v in steps.items()}})
+        for name, found in steps.items():
+            whole[name] |= found
+        monday += dt.timedelta(days=7)
+    intent = whole["boards"] | whole["hello_binary"] | whole["registered"]
+    return {
+        "app": "cloudhil",
+        "unit": "outside hashed address (listed addresses and this machine left out)",
+        "steps": {
+            "visited": "any page or route answered 200 (static files are not logged)",
+            "agent_docs": "a document written for agents, answered 200",
+            "manual_pages": "manual flash, API or docs page, answered 200",
+            "status_api": "/api/v1/status answered 200 (the site's pages call it in a browser)",
+            "boards": "/api/v1/boards answered 200",
+            "mcp": "any request to /mcp (directories that check the server included)",
+            "hello_binary": "an example firmware or its source fetched",
+            "registered": "a key obtained from /api/v1/agents/register",
+            "flash_sent": "a flash request, whatever the answer but 404 and 405, or a flash that reached the bench",
+            "flash_ok": "a flash that succeeded on a board",
+        },
+        "weeks": weeks,
+        "period": {name: len(found) for name, found in whole.items()},
+        "stopped": {
+            "intent_no_flash": len(intent - whole["flash_sent"]),
+            "flash_sent_no_ok": len(whole["flash_sent"] - whole["flash_ok"]),
+        },
+        "flash_requests_by_status": dict(sorted(statuses.items())),
+        "exclusion_files_unreadable": [Path(f).name for f in excl.get("unreadable", [])],
+    }

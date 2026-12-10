@@ -116,6 +116,7 @@
     <div class="sec-head">
       <h2>{% if lang == 'fr' %}Quatre cartes réelles{% else %}Four real boards{% endif %}</h2>
       <p class="lead">{% if lang == 'fr' %}Pas un modèle. Le binaire tourne sur le microcontrôleur, puis la carte est effacée, par confidentialité.{% else %}Not a model. The binary runs on the microcontroller, then the board is erased for privacy.{% endif %}</p>
+      <p class="lead">{% if lang == 'fr' %}Cette première sélection de cartes a été choisie pour évaluer différents types de cœurs Cortex-M : M4, M7, M33 et M55.{% else %}This first selection of boards was chosen to evaluate different types of Cortex-M cores: M4, M7, M33 and M55.{% endif %}</p>
     </div>
     <div class="cards">
       {% for b in boards %}
@@ -160,7 +161,7 @@
       <h2>{% if lang == 'fr' %}Pour les agents{% else %}For agents{% endif %}</h2>
       <p class="lead">{% if lang == 'fr' %}MCP distant et recettes.{% else %}Remote MCP and recipes.{% endif %}</p>
     </div>
-    <div class="cards c3">
+    <div class="cards">
       <a class="card" href="/install.md"><span class="tag">MCP</span><h3>https://cloudhil.com/mcp</h3><p>{% if lang == 'fr' %}Connecteur HTTP pour Claude et les autres clients MCP. La recette est dans install.md.{% else %}HTTP connector for Claude and other MCP clients. The recipe is in install.md.{% endif %}</p><span class="go">install.md</span></a>
       <a class="card" href="/AGENTS.md"><span class="tag">AGENTS.md</span><h3>AGENTS.md</h3><p>{% if lang == 'fr' %}La recette complète pour un agent.{% else %}The full recipe for an agent.{% endif %}</p><span class="go">AGENTS.md</span></a>
       <a class="card" href="/SKILL.md"><span class="tag">SKILL.md</span><h3>SKILL.md</h3><p>{% if lang == 'fr' %}Le geste court : compiler, flasher, lire.{% else %}The short move: compile, flash, read.{% endif %}</p><span class="go">SKILL.md</span></a>

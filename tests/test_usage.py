@@ -370,3 +370,69 @@ def test_a_closed_private_list_is_reported_not_fatal(tmp_path):
         excl = usage.load_exclusions([closed])
     assert excl["files"] == [] and excl["unreadable"] == [str(closed)]
     assert any("not readable" in s for s in excl["skipped"])
+
+
+def _hit(path, status=200, ip=OUTSIDE, ts=None):
+    store.event("http", path, status, ip)
+    if ts is not None:
+        c = sqlite3.connect(str(store.DB))
+        c.execute("UPDATE events SET ts=? WHERE id=(SELECT MAX(id) FROM events)", (ts,))
+        c.commit()
+        c.close()
+
+
+def test_contact_route_counts_outside_addresses_at_each_step():
+    _, w46, _ = usage.week_bounds("2026-W46")
+    _, w47, _ = usage.week_bounds("2026-W47")
+    reader, signer, refused, scanner, by_mcp, away = (f"198.51.100.{n}" for n in (21, 22, 23, 24, 25, 26))
+    t = w47 + 3600
+    # reads the agent document, fetches the example, flashes it
+    for path in ("/", "/AGENTS.md", "/api/v1/boards", "/hello/nucleo-f4.elf", "/api/v1/jobs/flash"):
+        _hit(path, ip=reader, ts=t)
+    _line("c1", key="", voucher="", ip=reader, ts=t)
+    # registers a key and stops there
+    _hit("/", ip=signer, ts=t)
+    _hit("/api/v1/agents/register", ip=signer, ts=t)
+    _hit("/api/v1/agents/register", 429, ip=signer, ts=t)
+    # sends two flashes, both refused before the bench
+    _hit("/api/v1/jobs/flash", 400, ip=refused, ts=t)
+    _hit("/api/v1/jobs/flash", 503, ip=refused, ts=t)
+    # probes a path that does not exist, and the flash route with a GET: neither a visit nor a flash
+    _hit("/wp-login.php", 404, ip=scanner, ts=t)
+    _hit("/api/v1/jobs/flash", 405, ip=scanner, ts=t)
+    # flashes through the MCP endpoint: no request to the flash route
+    _hit("/mcp", ip=by_mcp, ts=t)
+    _line("c2", key="e" * 64, ip=by_mcp, ts=t)
+    # the week before: one visit only
+    _hit("/quickstart", ip=by_mcp, ts=w46 + 3600)
+    # ours: this machine and the listed address, at every step
+    for ours in ("127.0.0.1", VPS):
+        for path in ("/", "/AGENTS.md", "/api/v1/boards", "/api/v1/agents/register", "/api/v1/jobs/flash", "/mcp"):
+            _hit(path, ip=ours, ts=t)
+        _line("o" + ours[-1], key="f" * 64, ip=ours, ts=t)
+    # the same key from an address that is not listed: still ours, as in the weekly count
+    _line("o-away", key="f" * 64, ip=away, ts=t)
+    now = w47 + 5 * 86400
+    with patch("cloudhil.app.time.time", return_value=now), \
+            TestClient(appmod.app, client=("127.0.0.1", 50000)) as local:
+        r = local.get(f"/internal/contact-totals?since={w46}")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert local.get("/internal/contact-totals", headers={"X-Real-IP": OUTSIDE}).status_code == 404
+    first, second = data["weeks"]
+    assert (first["week"], first["visited"], first["manual_pages"], first["flash_sent"]) == ("2026-W46", 1, 1, 0)
+    assert second["week"] == "2026-W47" and second["complete"] is False
+    got = {name: second[name] for name in usage.CONTACT_STEPS}
+    assert got == {
+        "visited": 3, "agent_docs": 1, "manual_pages": 0, "status_api": 0, "boards": 1, "mcp": 1,
+        "hello_binary": 1, "registered": 1, "flash_sent": 3, "flash_ok": 2,
+    }
+    assert data["period"]["visited"] == 3 and data["period"]["manual_pages"] == 1
+    assert data["stopped"] == {"intent_no_flash": 1, "flash_sent_no_ok": 1}
+    assert data["flash_requests_by_status"] == {"200": 1, "400": 1, "503": 1}
+    text = json.dumps(data)
+    for secret in (reader, VPS, store.ip_hash(reader)[:8], store.ip_hash(signer)[:8]):
+        assert secret not in text
+    with TestClient(appmod.app, client=(OUTSIDE, 50000)) as remote:
+        assert remote.get("/internal/contact-totals").status_code == 404
+    assert "/internal/contact-totals" not in appmod.app.openapi()["paths"]

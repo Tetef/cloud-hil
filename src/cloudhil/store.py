@@ -404,6 +404,20 @@ def usage_totals(since: int, now: int) -> dict:
             c.close()
 
 
+def contact_totals(since: int, now: int) -> dict:
+    """Weekly numbers of outside addresses at each step before a flash. Totals only."""
+    from cloudhil import usage
+
+    excl = usage.load_exclusions()
+    # A long read of the request log: on its own connection and outside the lock, so that
+    # the requests served meanwhile are not held up (WAL: a reader does not block the writer).
+    c = _conn()
+    try:
+        return usage.contact_totals(c, since, now, excl)
+    finally:
+        c.close()
+
+
 def job_get(job_id: str, key_hash: str | None = None, access_hash: str | None = None) -> dict | None:
     """One job. With no proof at all: internal use, any job.
 

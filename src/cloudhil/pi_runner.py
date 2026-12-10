@@ -590,6 +590,27 @@ def _sh(cmd: list[str], timeout: float = 8.0) -> tuple[int, str]:
         return -1, type(exc).__name__
 
 
+def _wireless_level(text: str, dev: str) -> dict:
+    """Link quality and signal of `dev`, from the text of /proc/net/wireless: no tool needed.
+
+    A line reads `wlan0: 0000   45.  -65.  -256  0 ...`: status, link quality, level in dBm, noise.
+    """
+    for line in text.splitlines():
+        name, sep, rest = line.strip().partition(":")
+        if not sep or name.strip() != dev:
+            continue
+        cols = rest.split()
+        out: dict = {}
+        if len(cols) >= 3:
+            quality, level = cols[1].rstrip("."), cols[2].rstrip(".")
+            if quality.isdigit():
+                out["quality"] = f"{quality}/70"
+            if level.lstrip("-").isdigit():
+                out["signal"] = f"{level} dBm"
+        return out
+    return {}
+
+
 def _read(path: str, limit: int = 4000) -> str:
     try:
         return _no_addr(Path(path).read_text(errors="replace")[-limit:])
@@ -695,6 +716,9 @@ def cmd_info(args: argparse.Namespace) -> dict:
                 if line.startswith(("signal:", "tx bitrate:", "rx bitrate:", "freq:")):
                     key, _, val = line.partition(":")
                     link[key.replace(" ", "_")] = val.strip()[:40]
+            if "signal" not in link:
+                # No `iw` on this host, or nothing from it: the kernel gives the figure itself.
+                link.update(_wireless_level(_read("/proc/net/wireless", 800), dev))
             link["retries"] = _read(f"/sys/class/net/{dev}/statistics/tx_errors", 20).strip()
     out["link"] = link
     out["toolchain"] = _toolchain_state()["state"]

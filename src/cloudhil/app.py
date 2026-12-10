@@ -3418,16 +3418,39 @@ def internal_bench_health(request: Request):
     return body
 
 
+# The info request runs some fifteen commands on the bench host (namespaces, apt, journal,
+# a network test) and holds the flash lock: its answer is kept for a minute, so a caller
+# that polls cannot run them again and again. To watch the bench, read /internal/bench-health.
+_BENCH_INFO_TTL = 60.0
+_bench_info_last: dict = {"kept": (0.0, None)}  # (when, answer): one value swapped at once, read without a lock
+
+
+def _bench_info_kept() -> dict | None:
+    at, body = _bench_info_last["kept"]
+    age = time.monotonic() - at
+    if body is not None and age < _BENCH_INFO_TTL:
+        return {**body, "cached_s": round(age, 1)}
+    return None
+
+
 @app.get("/internal/bench-info", include_in_schema=False)
 def internal_bench_info(request: Request):
     """Read-only facts about the bench host (uptime, power, USB, tools present). Loopback only.
 
     Holds the flash lock while it runs: a flash that arrives meanwhile waits for it.
+    Within a minute of an answer, the same answer is returned with its age (`cached_s`)
+    and the bench host is not asked again.
     """
     _loopback_only(request)
+    kept = _bench_info_kept()
+    if kept is not None:
+        return kept
     if not _flash_lock.acquire(timeout=5):
         raise HTTPException(409, "bench busy")
     try:
+        kept = _bench_info_kept()  # another caller may have asked the host while this one waited
+        if kept is not None:
+            return kept
         if not _pi_reachable():
             raise HTTPException(503, "bench host unreachable")
         _ensure_pi_runner()
@@ -3435,6 +3458,7 @@ def internal_bench_info(request: Request):
         if not got["ok"]:
             _runner_sync_forget()
             raise HTTPException(502, "bench host did not answer the info request")
+        _bench_info_last["kept"] = (time.monotonic(), got["parsed"])
         return got["parsed"]
     finally:
         _flash_lock.release()
@@ -3471,6 +3495,21 @@ def internal_usage_totals(request: Request, since: int = 0):
     if since > now:
         raise HTTPException(400, "bad period")
     return store.usage_totals(since, now)
+
+
+@app.get("/internal/contact-totals", include_in_schema=False)
+def internal_contact_totals(request: Request, since: int = 0):
+    """Per week, how many outside addresses reached each step on the way to a flash. Totals only.
+
+    Loopback callers only, like the weekly count. Default period: the last 8 weeks.
+    """
+    _loopback_only(request)
+    now = int(time.time())
+    if since <= 0:
+        since = now - 8 * 7 * 86400
+    if since > now:
+        raise HTTPException(400, "bad period")
+    return store.contact_totals(since, now)
 
 
 _origin_lists: tuple[float, dict] | None = None
