@@ -1008,7 +1008,7 @@ Agent flow (no account, no key, nothing to create):
 
 Optional key, only for sessions and heavy use: POST /api/v1/agents/register {"label":"my-agent"} -> {api_key}, sent as Authorization: Bearer ch_...
 - Sessions keep the firmware between flashes: POST /api/v1/sessions  board=nucleo-n6 idle_seconds=90, then session=<id> on the flash; POST /api/v1/sessions/{id}/end -> erase MCU (also runs on idle timeout and process restart).
-- Without a key an address gets 30 flashes an hour (429 RATE_LIMIT beyond). A job flashed with a key also reads with that key. A Bearer header that is not a valid key is refused with 401, not treated as anonymous.
+- Without a key an address gets 30 flashes an hour (429 RATE_LIMIT beyond). A job flashed with a key also reads with that key. A Bearer header that is not a valid key is refused with 401 UNKNOWN_KEY, not treated as anonymous: send the same request again without the header.
 
 Mailbox (all four boards, same layout): out[4] @ base+0, pass @ +0x10, fail @ +0x14, magic @ +0x18 (0x4E4E4F4B = NNOK). The flash answer and GET job carry `summary` {ok, verdict pass|fail|no_mailbox|flash_failed, text, serial, serial_bytes, mailbox, run_s, duration_s, erased, cause}: read it first. Details: result.mailbox, result.uart, result.timings. `log` = programmer log, whole lines, at most 1500 chars (`detail` = same text, kept for older clients). The official hello prints two serial lines on the four boards.
 Bases: n6 0x341C0000, h7 0x2001FF00, f4 0x2002FF00, lpc 0x2003FF00. Hello sources and one-line gcc: https://cloudhil.com/AGENTS.md
@@ -1389,11 +1389,19 @@ def _bearer_optional(authorization: str | None) -> str | None:
     """The key hash when a key or an OAuth token is sent, None when nothing is sent.
 
     Flashing needs no key. A header that is sent but not valid is still refused: a
-    client with a revoked or mistyped key must learn it, not flash as a stranger.
+    client with a revoked or mistyped key must learn it, not flash as a stranger. The
+    refusal says what to do next: the same request without the header goes through.
     """
     if not (authorization or "").strip():
         return None
-    return _bearer(authorization)
+    try:
+        return _bearer(authorization)
+    except HTTPException:
+        _api_error(
+            401, "UNKNOWN_KEY", "the key or token sent is not known here",
+            "No key is needed to flash: send the same request again without the Authorization header. "
+            "A key (POST /api/v1/agents/register) only opens sessions and a higher hourly cap.",
+        )
 
 
 _LOG_LIMIT = 1500

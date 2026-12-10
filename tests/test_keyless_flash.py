@@ -165,6 +165,7 @@ class KeylessFlashTests(unittest.TestCase):
         for auth in ("Bearer ch_notavalidkey", "Bearer cr_nottherightkind", "Basic abc"):
             resp = self._flash(auth=auth)
             self.assertEqual(resp.status_code, 401, (auth, resp.text))
+            self.assertEqual(resp.json()["detail"]["code"], "UNKNOWN_KEY")
             self.assertNotIn("prog", TRACE)
 
     def test_revoked_style_key_is_refused(self):

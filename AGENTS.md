@@ -274,7 +274,7 @@ curl -sS "https://cloudhil.tech/api/v1/jobs/edd3df0059093181?token=cr_Vq3mJ0c1x2
 
 A failed flash (502 `FLASH_FAILED`, 503 `HOST_UNREACHABLE`, 429 `BOARD_BUSY`) carries the same `result_token` and `result_url` in `detail`. Without the token the GET answers 401 `TOKEN_REQUIRED`; a wrong token answers 404.
 
-Optional key: `POST /api/v1/agents/register` form `label=` → `api_key` (`ch_...`), sent as `Authorization: Bearer`. It is needed only for `session` (several flashes without an erase in between; `session` without a key answers 401 `KEY_REQUIRED`) and to go beyond 30 flashes per hour from one address (429 `RATE_LIMIT`). A job flashed with a key is also read with that key. An `Authorization` header that is not a valid key is refused with 401, not treated as anonymous.
+Optional key: `POST /api/v1/agents/register` form `label=` → `api_key` (`ch_...`), sent as `Authorization: Bearer`. It is needed only for `session` (several flashes without an erase in between; `session` without a key answers 401 `KEY_REQUIRED`) and to go beyond 30 flashes per hour from one address (429 `RATE_LIMIT`). A job flashed with a key is also read with that key. An `Authorization` header that is not a valid key is refused with 401 `UNKNOWN_KEY`, not treated as anonymous: send the same request again without the header.
 
 ## No compiler: build on the bench
 

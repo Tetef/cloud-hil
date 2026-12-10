@@ -107,7 +107,11 @@ class FlashLimitTests(unittest.TestCase):
             headers={"X-Real-IP": "203.0.113.5", "Authorization": "Bearer ch_notakey"},
         )
         self.assertEqual(resp.status_code, 401, resp.text)
-        self.assertIn("valid agent API key required", resp.text)
+        # The refusal does not say a key is required (none is): it says what to do next.
+        detail = resp.json()["detail"]
+        self.assertEqual(detail["code"], "UNKNOWN_KEY")
+        self.assertIn("without the Authorization header", detail["hint"])
+        self.assertNotIn("required", resp.text)
 
     def test_flash_without_voucher_reaches_the_bench(self):
         resp = self._flash(self._new_key(), "203.0.113.11")
