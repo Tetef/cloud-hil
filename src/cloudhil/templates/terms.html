@@ -5,14 +5,14 @@
 <section class="hero"><div class="wrap">
   <p class="eyebrow">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</p>
   <h1>{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</h1>
-  <p class="lead">{% if lang == 'fr' %}Cloudhil reçoit un ELF ou un BIN déjà compilé et le programme sur de vraies cartes STM32 et LPC. Ces conditions couvrent le site, l’API et le MCP à <code>https://cloudhil.com/mcp</code>.{% else %}Cloudhil lets you send a pre-built ELF or BIN to real STM32 and LPC benches. These terms cover the site, the HTTPS API, and the remote MCP connector at <code>https://cloudhil.com/mcp</code>.{% endif %}</p>
+  <p class="lead">{% if lang == 'fr' %}Cloudhil programme votre firmware sur de vraies cartes STM32 et LPC : un ELF, un BIN ou un HEX déjà compilé, ou des sources C que le banc compile. Ces conditions couvrent le site, l’API et le MCP à <code>https://cloudhil.com/mcp</code>.{% else %}Cloudhil runs your firmware on real STM32 and LPC benches: a pre-built ELF, BIN or HEX, or C sources that the bench compiles. These terms cover the site, the HTTPS API, and the remote MCP connector at <code>https://cloudhil.com/mcp</code>.{% endif %}</p>
 </div></section>
 <section><div class="wrap prose">
   {% if lang == 'fr' %}
   <h2>Le service</h2>
   <ul>
-    <li>Vous compilez en local. Cloudhil ne compile pas, et n’offre ni GDB, ni SSH, ni sonde de debug.</li>
-    <li>Un flash dure au plus 20 secondes, puis la carte est effacée. C’est un essai court.</li>
+    <li>Vous compilez en local, ou vous envoyez des sources C que le banc compile. Cloudhil n’offre ni GDB, ni SSH, ni sonde de debug.</li>
+    <li>Un flash dure au plus 10 minutes, puis la carte est effacée.</li>
     <li>Les cartes partagent un hôte. S’il est éteint, l’API le dit et ne programme rien. Aucune promesse de disponibilité.</li>
     <li>Flasher est gratuit, sans bon ; une seule exécution à la fois sur le banc.</li>
   </ul>
@@ -30,8 +30,8 @@
   {% else %}
   <h2>The service</h2>
   <ul>
-    <li>You compile locally. Cloudhil does not compile, and it does not offer GDB, SSH, or a debug probe.</li>
-    <li>A flash runs for at most 20 seconds, then the board is erased (oneshot). This is a smoke test, not a long soak.</li>
+    <li>You compile locally, or you send C sources that the bench compiles. Cloudhil does not offer GDB, SSH, or a debug probe.</li>
+    <li>A flash runs for at most 10 minutes, then the board is erased (oneshot).</li>
     <li>Benches share one flash host. If that host is down, the API says so and does not program a board. There is no promise that a bench is online.</li>
     <li>Flashing is free, with no voucher; one run at a time on the bench.</li>
   </ul>

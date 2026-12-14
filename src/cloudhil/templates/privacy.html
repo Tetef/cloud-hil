@@ -12,6 +12,7 @@
   <h2>Ce que nous collectons</h2>
   <ul>
     <li>Images firmware le temps d’un flash (ELF/BIN/HEX, 2&nbsp;Mio max).</li>
+    <li>Sources C le temps d’une compilation (16 fichiers, 256&nbsp;Kio max).</li>
     <li>Résultats : mots de mailbox, capture UART, identifiant de carte, statut. Aucune adresse ni clé en clair.</li>
     <li>Notes de retour (500 caractères max). Les e-mails, s’ils sont donnés, sont hachés.</li>
     <li>Adresses IP hachées avant stockage. Les limites de débit utilisent l’IP vive, puis l’oublient.</li>
@@ -20,7 +21,7 @@
   </ul>
   <p>Ne mettez pas de secrets dans le firmware ni dans les notes.</p>
   <h2>Usage</h2>
-  <p>Le firmware est copié sur l’hôte de flash (un Raspberry Pi sur un réseau privé), programmé, observé au plus 20 secondes, puis effacé. Les fichiers temporaires du Pi sont supprimés. Les tâches one-shot laissent le microcontrôleur effacé.</p>
+  <p>Le firmware est copié sur l’hôte de flash (un Raspberry Pi sur un réseau privé), programmé, observé au plus 10 minutes, puis effacé. Les sources envoyées y sont compilées dans un dossier temporaire. Les fichiers temporaires du Pi sont supprimés. Les tâches one-shot laissent le microcontrôleur effacé.</p>
   <p>OAuth sert à connecter Claude et d’autres clients MCP sans coller de clé. Le consentement crée une clé d’agent liée à cet accord. Les arguments (carte, ELF) servent à la tâche, pas à entraîner un modèle ici.</p>
   <h2>Conservation</h2>
   <p>Les métadonnées vivent dans SQLite sur le VPS. Les octets du firmware ne forment pas une bibliothèque : fichier temporaire, puis suppression. Les notes restent jusqu’à votre demande d’effacement. Les codes OAuth expirés sont purgés.</p>
@@ -37,6 +38,7 @@
   <h2>What we collect</h2>
   <ul>
     <li>Firmware images for the duration of a flash job (ELF/BIN/HEX, max 2&nbsp;MiB).</li>
+    <li>C sources for the duration of a build (16 files, max 256&nbsp;KiB).</li>
     <li>Job results: mailbox words, UART capture, board id, status. No client address or key in clear.</li>
     <li>Waitlist notes (max 500 characters). Emails, if given, are stored hashed.</li>
     <li>Client IP addresses hashed before storage. Rate limits use the live IP, then drop it.</li>
@@ -45,7 +47,7 @@
   </ul>
   <p>Do not put secrets in firmware or in waitlist notes. Do not send payment-card data: Cloudhil takes no payment.</p>
   <h2>How we use it</h2>
-  <p>Firmware is copied to the flash host (a Raspberry Pi on a private mesh), programmed, observed for at most 20 seconds, then erased. Temporary files on the Pi are deleted after the job. Oneshot jobs leave the MCU erased.</p>
+  <p>Firmware is copied to the flash host (a Raspberry Pi on a private mesh), programmed, observed for at most 10 minutes, then erased. Sources you send are compiled there in a temporary folder. Temporary files on the Pi are deleted after the job. Oneshot jobs leave the MCU erased.</p>
   <p>OAuth exists so Claude (and other MCP clients) can connect without pasting an API key. Consent creates a Cloudhil agent key bound to that grant. Tool arguments (board, ELF) are processed to run the job and are not used to train models here.</p>
   <h2>Storage and retention</h2>
   <p>Job metadata and events live in SQLite on the Cloudhil VPS. Firmware bytes are not kept as a long-term library: they sit in a temp file for the job, then are removed. Waitlist notes stay until you ask us to delete them. Expired OAuth codes and refresh tokens are purged.</p>

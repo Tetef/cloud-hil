@@ -934,24 +934,6 @@ def hello_src(name: str):
     return FileResponse(path, media_type=media, filename=name)
 
 
-def _stats_page(request: Request, lang: str):
-    token = request.query_params.get("token", "") or request.headers.get("x-admin-token", "")
-    notes = store.waitlist_list() if token == store.admin_token() else None
-    ctx = _page_i18n(lang, "/stats")
-    ctx.update({"stats": store.stats(), "notes": notes})
-    return _render(request, "stats.html", ctx)
-
-
-@app.get("/stats", response_class=HTMLResponse)
-def stats_page(request: Request):
-    return _stats_page(request, "en")
-
-
-@app.get("/fr/stats", response_class=HTMLResponse)
-def stats_page_fr(request: Request):
-    return _stats_page(request, "fr")
-
-
 INDEXNOW_KEY = "07d044852027ab47ee6e1475056488ed"
 MCP_REGISTRY_AUTH = "v=MCPv1; k=ed25519; p=PxAth7MVaq9VxwAjbRxCNd33YLTXvKGjsIMuwmGnaZk="
 
@@ -1217,13 +1199,11 @@ def sitemap_xml():
         "/llms.txt",
         "/privacy",
         "/terms",
-        "/stats",
         "/fr/",
         "/fr/quickstart",
         "/fr/api",
         "/fr/privacy",
         "/fr/terms",
-        "/fr/stats",
         "/cases/stm32f429-crc32-fir",
         "/fr/cases/stm32f429-crc32-fir",
         "/guides/test-stm32-firmware-without-a-board",
@@ -1288,6 +1268,8 @@ def api_boards():
 def api_stats():
     s = store.stats()
     s.pop("recent", None)
+    # What happens at the administration door is not a public counter.
+    s["by_kind"] = {kind: n for kind, n in s["by_kind"].items() if not kind.startswith("admin_")}
     return s
 
 
