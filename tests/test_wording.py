@@ -30,7 +30,7 @@ def test_no_key_and_no_voucher_in_the_guide_and_the_case(client):
         page = client.get(path).text
         assert "agent key" not in page and "clé d'agent" not in page, path
     for path in ("/cases/stm32f429-crc32-fir", "/fr/cases/stm32f429-crc32-fir"):
-        prose = client.get(path).text.replace("checks_and_voucher_s", "")       # a field name of the real answer
+        prose = client.get(path).text
         assert "voucher" not in prose.lower() and " bon " not in prose, path
 
 
@@ -65,3 +65,18 @@ def test_the_site_name_is_also_replaced_inside_an_encoded_address():
         siteconf.set_site(*saved)
     # install.md does carry the name in that form (the public copy of the repository has it already replaced)
     assert re.search(r"connectorUrl=https%3A%2F%2Fcloudhil\.(com|tech)%2Fmcp", (REPO / "install.md").read_text(encoding="utf-8"))
+
+
+def test_status_says_what_the_run_window_really_is(client):
+    body = client.get("/api/v1/status").json()
+    assert body["run_window_s"] == 600 and body["run_waited_for_s"] == 20
+    assert "smoke" not in body["run_window"].lower() and "600" in body["run_window"]
+    assert "smoke" not in client.get("/llms.txt").text.lower()
+
+
+def test_plugin_manifest_asks_for_no_key_and_the_first_page_states_no_limit(client):
+    assert client.get("/.well-known/ai-plugin.json").json()["auth"] == {"type": "none"}
+    for path in ("/", "/fr/"):
+        page = client.get(path).text
+        assert "one run at a time" not in page and "une seule exécution à la fois" not in page, path
+        assert 'data-board="nucleo-f4"' in page

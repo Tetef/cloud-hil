@@ -722,6 +722,7 @@ def oauth_token_insert(
 
 
 _MCP_RESOURCES = {
+    "https://cloudhil.tech/mcp",
     "https://cloudhil.com/mcp",
     "https://cloudhil.tinab.com/mcp",
 }

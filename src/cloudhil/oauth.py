@@ -18,11 +18,21 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from cloudhil import __version__, store
 from cloudhil.netguard import https_get_public, public_https_url
 
-ISSUER = "https://cloudhil.com"
+ISSUER = "https://cloudhil.com"  # the default origin, for a host that is not one of ours
 LEGACY_ORIGIN = "https://cloudhil.tinab.com"
+TECH_ORIGIN = "https://cloudhil.tech"
 RESOURCE = f"{ISSUER}/mcp"
 LEGACY_RESOURCE = f"{LEGACY_ORIGIN}/mcp"
-_RESOURCE_OK = {RESOURCE, LEGACY_RESOURCE}
+TECH_RESOURCE = f"{TECH_ORIGIN}/mcp"
+# The only hosts the service names itself with. The Host header of a request is looked up
+# in this list; it is never copied into an answer.
+_ORIGIN_BY_HOST = {
+    "cloudhil.tech": TECH_ORIGIN,
+    "cloudhil.com": ISSUER,
+    "cloudhil.tinab.com": LEGACY_ORIGIN,
+}
+# One service under three names: a token or a code issued for one resource name is good for the others.
+_RESOURCE_OK = {f"{origin}/mcp" for origin in _ORIGIN_BY_HOST.values()}
 AUTHORIZE = f"{ISSUER}/oauth/authorize"
 TOKEN = f"{ISSUER}/oauth/token"
 REGISTER = f"{ISSUER}/oauth/register"
@@ -33,6 +43,29 @@ _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 _reg_hits: dict[str, deque[float]] = defaultdict(deque)
 _tok_hits: dict[str, deque[float]] = defaultdict(deque)
 _authz_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def origin_for(host_header: str | None) -> str:
+    """The origin the service announces for the host a request came to.
+
+    Only a host from the fixed list gives its own origin; any other value (or none)
+    gives the default one. The header is compared, never used as it is.
+    """
+    host = (host_header or "").strip().lower()
+    if host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    return _ORIGIN_BY_HOST.get(host, ISSUER)
+
+
+def www_authenticate(origin: str = ISSUER) -> str:
+    """The WWW-Authenticate challenge of an invalid token, pointing at the resource metadata of that origin."""
+    origin = origin if origin in _ORIGIN_BY_HOST.values() else ISSUER
+    return (
+        'Bearer error="invalid_token", '
+        'error_description="The access token is not valid or has expired", '
+        f'resource_metadata="{origin}/.well-known/oauth-protected-resource/mcp", '
+        f'scope="{SCOPE}"'
+    )
 
 
 def _b64url(raw: bytes) -> str:
@@ -132,22 +165,22 @@ def resolve_client(client_id: str) -> dict | None:
     return None
 
 
-def protected_resource_metadata() -> dict:
+def protected_resource_metadata(origin: str = ISSUER) -> dict:
     return {
-        "resource": RESOURCE,
-        "authorization_servers": [ISSUER],
+        "resource": f"{origin}/mcp",
+        "authorization_servers": [origin],
         "bearer_methods_supported": ["header"],
         "scopes_supported": [SCOPE],
     }
 
 
-def authorization_server_metadata() -> dict:
+def authorization_server_metadata(origin: str = ISSUER) -> dict:
     return {
-        "issuer": ISSUER,
-        "authorization_endpoint": AUTHORIZE,
-        "token_endpoint": TOKEN,
-        "registration_endpoint": REGISTER,
-        "revocation_endpoint": f"{ISSUER}/oauth/revoke",
+        "issuer": origin,
+        "authorization_endpoint": f"{origin}/oauth/authorize",
+        "token_endpoint": f"{origin}/oauth/token",
+        "registration_endpoint": f"{origin}/oauth/register",
+        "revocation_endpoint": f"{origin}/oauth/revoke",
         "scopes_supported": [SCOPE, "offline_access"],
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
@@ -232,16 +265,16 @@ def mount(app: FastAPI) -> None:
 
     @app.get("/.well-known/oauth-protected-resource")
     @app.get("/.well-known/oauth-protected-resource/mcp")
-    def oauth_prm():
+    def oauth_prm(request: Request):
         return JSONResponse(
-            protected_resource_metadata(),
+            protected_resource_metadata(origin_for(request.headers.get("host"))),
             headers={"Cache-Control": "public, max-age=300"},
         )
 
     @app.get("/.well-known/oauth-authorization-server")
-    def oauth_as():
+    def oauth_as(request: Request):
         return JSONResponse(
-            authorization_server_metadata(),
+            authorization_server_metadata(origin_for(request.headers.get("host"))),
             headers={"Cache-Control": "public, max-age=300"},
         )
 
@@ -334,7 +367,7 @@ def mount(app: FastAPI) -> None:
                 "redirect_uri": redirect_uri,
                 "state": state,
                 "scope": scope or SCOPE,
-                "resource": resource or RESOURCE,
+                "resource": resource or f"{origin_for(request.headers.get('host'))}/mcp",
                 "code_challenge": code_challenge,
                 "app_name": app_name,
                 "contact": CONTACT_EMAIL,
@@ -387,7 +420,7 @@ def mount(app: FastAPI) -> None:
             client_id=client_id,
             redirect_uri=redirect_uri,
             code_challenge=code_challenge,
-            resource=(resource or RESOURCE).rstrip("/"),
+            resource=(resource or f"{origin_for(request.headers.get('host'))}/mcp").rstrip("/"),
             key_hash=key_hash,
         )
         store.event("oauth_consent", "/oauth/authorize", 200, None, {"client": client_id[:80]})
@@ -459,7 +492,7 @@ def _authorize_validate(
         return "PKCE S256 code_challenge required"
     res = (resource or RESOURCE).rstrip("/")
     if res not in _RESOURCE_OK:
-        return f"resource must be {RESOURCE}"
+        return f"resource must be {TECH_RESOURCE} (or {RESOURCE})"
     return None
 
 

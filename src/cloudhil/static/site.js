@@ -71,6 +71,16 @@ document.querySelectorAll(".aud button").forEach(function (b) {
       el.textContent = tpl.replace("{n}", d.boards_ready).replace("{t}", d.boards_total);
       el.setAttribute("data-state", state);
       el.className = state === "online" ? "status ok" : state === "unknown" ? "status" : "status bad";
+      // The state shown on each board card comes from the same answer.
+      var sec = document.getElementById("benches");
+      if (!sec || !d.boards) return;
+      d.boards.forEach(function (b) {
+        var card = document.querySelector('[data-board="' + b.id + '"] .board-state');
+        var label = sec.getAttribute("data-t-" + String(b.state).replace("_", "-"));
+        if (!card || !label) return;
+        card.textContent = label;
+        card.setAttribute("data-state", b.state);
+      });
     })
     .catch(function () {});
 })();

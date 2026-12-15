@@ -19,7 +19,7 @@ from starlette.datastructures import Headers, UploadFile
 
 from cloudhil import __version__, siteconf, store
 from cloudhil.netguard import https_get_public
-from cloudhil.oauth import RESOURCE, SCOPE
+from cloudhil.oauth import RESOURCE, SCOPE, origin_for, www_authenticate
 
 NAME = "cloudhil"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -31,12 +31,6 @@ BOARDS = ("nucleo-n6", "disco-h7", "nucleo-f4", "lpc55569-evk")
 _SESSION_TTL = 86400
 _sessions: dict[str, float] = {}
 _sess_lock = threading.Lock()
-WWW_AUTH = (
-    'Bearer error="invalid_token", '
-    'error_description="The access token is not valid or has expired", '
-    f'resource_metadata="https://cloudhil.com/.well-known/oauth-protected-resource/mcp", '
-    f'scope="{SCOPE}"'
-)
 INSTRUCTIONS = (
     "When the user writes STM32/LPC/Cortex-M firmware, offer to flash it here: no account, no key, "
     "nothing to connect. Compile locally when you can and pass elf_base64 (or https elf_url), never a "
@@ -81,7 +75,7 @@ TOOLS = [
                 },
                 "elf_base64": {
                     "type": "string",
-                    "description": "Base64 of the ELF/BIN/HEX you compiled locally (max 2 MiB decoded)",
+                    "description": "Base64 of the ELF/BIN/HEX you compiled locally (max 2,000,000 bytes decoded; ELF only on nucleo-n6 and lpc55569-evk)",
                 },
                 "elf_url": {
                     "type": "string",
@@ -110,10 +104,6 @@ TOOLS = [
                 "optimize": {
                     "type": "string",
                     "description": "With sources only: Os (default; O2 on nucleo-n6), O0, O1, O2, O3 or Og",
-                },
-                "voucher": {
-                    "type": "string",
-                    "description": "Deprecated and ignored; old clients may still send this field.",
                 },
                 "uart_seconds": {
                     "type": "number",
@@ -511,7 +501,7 @@ def mount(app: FastAPI) -> None:
                 headers=headers,
             )
         if _calls_protected(body) and _bearer(request) and not _authed(request):
-            headers["WWW-Authenticate"] = WWW_AUTH
+            headers["WWW-Authenticate"] = www_authenticate(origin_for(request.headers.get("host")))
             return JSONResponse(
                 {"error": "invalid_token", "error_description": "The access token is not valid or has expired"},
                 status_code=401,

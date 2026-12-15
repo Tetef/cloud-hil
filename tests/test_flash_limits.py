@@ -136,13 +136,13 @@ class FlashLimitTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(OLD_VOUCHER.encode(), path.read_bytes(), path.name)
 
-    def test_voucher_parameter_is_kept_and_documented_as_deprecated(self):
+    def test_voucher_parameter_is_ignored_and_no_longer_documented(self):
         spec = self.client.get("/openapi.json").json()
         schema = spec["paths"]["/api/v1/jobs/flash"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
         ref = schema["$ref"].rsplit("/", 1)[-1]
-        field = spec["components"]["schemas"][ref]["properties"]["voucher"]
-        self.assertIn("eprecated", field["description"])
-        self.assertIn("voucher", spec["components"]["schemas"][ref]["properties"])
+        self.assertNotIn("voucher", spec["components"]["schemas"][ref]["properties"])
+        self.assertNotIn("voucher", self.client.get("/openapi.json").text.lower())
+        self.assertNotIn("checks_and_voucher_s", self.client.get("/openapi.json").text)
 
     def test_more_than_ten_flashes_a_day_from_one_address_and_key_are_not_refused(self):
         ip = "203.0.113.21"

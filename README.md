@@ -46,7 +46,7 @@ curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
 The same steps with explanations: [Manual flash](https://cloudhil.tech/quickstart). The three other boards, the limits and the errors: [AGENTS.md](https://cloudhil.tech/AGENTS.md).
 
 ```bash
-# N6 (exact flags — see the nucleo-n6 build recipe in AGENTS.md). Do not POST n6-nn/nn.elf.
+# N6 (exact flags, see "Send a binary" in AGENTS.md). Do not POST n6-nn/nn.elf.
 arm-none-eabi-gcc -mcpu=cortex-m55 -mthumb -mfloat-abi=hard -mfpu=auto -O2 -ffreestanding -nostdlib -T hello/n6.ld -o n6.elf hello/hello.c
 ```
 
@@ -77,7 +77,7 @@ Cursor / Claude Desktop:
 }
 ```
 
-Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), `get_job` (`result_token` from the flash answer), `send_feedback`. `flash_elf` takes an ELF, or `sources` (a list of `{name, text}`) for a build on the bench.
+Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), `get_job` (`result_token` from the flash answer), `send_feedback`. The stdio `flash_elf` takes a local file path (`elf_path`) and sends that file only: it does not compile and does not send sources. The remote MCP server (`https://cloudhil.tech/mcp`) is the one whose `flash_elf` takes an ELF (`elf_base64` or `elf_url`) or `sources` (a list of `{name, text}`) for a build on the bench.
 
 ## API
 
