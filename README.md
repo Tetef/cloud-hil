@@ -1,5 +1,7 @@
 # Cloudhil (Cloud HIL)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tetef-cloud-hil-0c094cda/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tetef-cloud-hil-0c094cda)
+
 Remote HIL for humans and agents. **Not a simulator.** Four real boards — STM32 Nucleo / Discovery and LPCXpresso. You compile **on your machine** (the better way), POST an ELF, read the JSON mailbox (NNOK) or UART. A run lasts at most 10 minutes, then the board is erased for privacy; the result comes back in about 10 to 35 s for a 2 s run, under a minute for a 20 s run.
 
 **Live:** https://cloudhil.tech  
