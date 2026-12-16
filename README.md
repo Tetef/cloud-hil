@@ -102,6 +102,10 @@ The `src/cloudhil` tree is the live HTTPS service (VPS). Secrets stay in **`.env
 PYTHONPATH=src python3 -m uvicorn cloudhil.app:app --host 127.0.0.1 --port 8090
 ```
 
+## Funding
+
+Cloudhil is free to use. Donations go to the boards and the hosting: USDC on the Base network, to `0xB40896b51f509A0F774727Ef19524C0020e0bD4C`. Send only USDC, and only on Base.
+
 ## License
 
 MIT. One flash at a time, a run of at most 10 minutes, then erase.
