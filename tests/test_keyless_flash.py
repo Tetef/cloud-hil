@@ -161,17 +161,45 @@ class KeylessFlashTests(unittest.TestCase):
         self.assertEqual(self._get(d["job"], bearer=other).status_code, 404)
         self.assertEqual(self._get(d["job"], token=d["result_token"]).status_code, 200)
 
-    def test_invalid_authorization_is_refused_not_anonymous(self):
-        for auth in ("Bearer ch_notavalidkey", "Bearer cr_nottherightkind", "Basic abc"):
-            resp = self._flash(auth=auth)
-            self.assertEqual(resp.status_code, 401, (auth, resp.text))
-            self.assertEqual(resp.json()["detail"]["code"], "UNKNOWN_KEY")
-            self.assertNotIn("prog", TRACE)
+    def test_invalid_authorization_flashes_without_a_key_and_says_so(self):
+        for auth in ("Bearer ch_notavalidkey", "Bearer cr_nottherightkind", "Basic abc", "Bearer "):
+            d = self._handle(self._flash(auth=auth))
+            self.assertEqual(d["key_warning"]["code"], "UNKNOWN_KEY", auth)
+            # It is a flash without a key: its token reads it, no key does.
+            self.assertEqual(self._get(d["job"], token=d["result_token"]).status_code, 200)
+        with patch("cloudhil.app._pi_reachable", return_value=True):
+            resp = self._flash(auth="Bearer ch_notavalidkey")
+        self.assertEqual(resp.status_code, 502, resp.text)
+        self.assertIn("prog", TRACE)
+        self.assertEqual(resp.json()["detail"]["key_warning"]["code"], "UNKNOWN_KEY")
 
-    def test_revoked_style_key_is_refused(self):
+    def test_a_valid_key_carries_no_warning(self):
+        d = self._handle(self._flash(key=self._new_key()))
+        self.assertNotIn("key_warning", d)
+
+    def test_revoked_style_key_flashes_without_a_key(self):
         key = self._new_key()
-        resp = self._flash(key=key + "x")
+        d = self._handle(self._flash(key=key + "x"))
+        self.assertEqual(d["key_warning"]["code"], "UNKNOWN_KEY")
+        # The real key does not read it: it was not flashed with that key.
+        self.assertEqual(self._get(d["job"], bearer=key).status_code, 404)
+
+    def test_unknown_key_with_a_session_is_still_refused(self):
+        resp = self._flash(auth="Bearer ch_notavalidkey", session="0123456789abcdef")
         self.assertEqual(resp.status_code, 401, resp.text)
+        self.assertEqual(resp.json()["detail"]["code"], "UNKNOWN_KEY")
+        self.assertNotIn("prog", TRACE)
+
+    def test_unknown_key_counts_against_the_hourly_cap_without_key(self):
+        ip = "203.0.113.201"
+        appmod._anon_flash_hits.clear()
+        with patch("cloudhil.app.ANON_FLASHES_PER_HOUR", 1):
+            self._handle(self._flash(ip=ip, auth="Bearer ch_notavalidkey"))
+            second = self._flash(ip=ip, auth="Bearer ch_notavalidkey")
+            self.assertEqual(second.status_code, 429, second.text)
+            self.assertEqual(second.json()["detail"]["code"], "RATE_LIMIT")
+            self.assertEqual(second.json()["detail"]["key_warning"]["code"], "UNKNOWN_KEY")
+        appmod._anon_flash_hits.clear()
 
     def test_session_without_key_is_401_key_required(self):
         resp = self._flash(session="0123456789abcdef")

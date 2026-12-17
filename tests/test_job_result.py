@@ -226,7 +226,7 @@ def test_selftest_flashes_only_the_official_hello(tmp_path):
                     "key_hash": None, "selftest": True, "uart": "3"}
 
 
-def test_public_flash_needs_no_key_but_refuses_a_bad_one():
+def test_public_flash_needs_no_key_and_a_bad_one_does_not_stop_it():
     from starlette.testclient import TestClient
 
     files = {"firmware": ("f4.elf", b"\x7fELF", "application/octet-stream")}
@@ -234,10 +234,12 @@ def test_public_flash_needs_no_key_but_refuses_a_bad_one():
         # No key: the request gets past authentication and stops at the (invalid) ELF.
         r = local.post("/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files)
         assert r.status_code == 400
-        # A key that is sent but not valid is still refused.
+        assert "key_warning" not in r.json()["detail"]
+        # A key that is sent but not valid: the same stop, and the answer says the key was not used.
         r = local.post("/api/v1/jobs/flash", data={"board": "nucleo-f4"}, files=files,
                        headers={"Authorization": "Bearer ch_notakey"})
-    assert r.status_code == 401
+    assert r.status_code == 400
+    assert r.json()["detail"]["key_warning"]["code"] == "UNKNOWN_KEY"
 
 
 def test_uart_answer_is_read_after_the_marker():

@@ -1011,7 +1011,7 @@ flash_elf answers with the result plus result_token and result_url. get_job take
 Connecting (OAuth) is optional: it lifts the cap of 30 flashes per hour per address, and lets get_job read the jobs of that account without a token.
 
 ## Optional
-- Key: POST /api/v1/agents/register with form label=my-agent returns an api_key, sent as Authorization: Bearer ch_... It is needed only for sessions and to go beyond 30 flashes an hour. A Bearer header that is not a valid key is refused with 401 UNKNOWN_KEY: send the request again without it.
+- Key: POST /api/v1/agents/register with form label=my-agent returns an api_key, sent as Authorization: Bearer ch_... It is needed only for sessions and to go beyond 30 flashes an hour. A key that is not known here does not stop a flash: it runs without a key and the answer carries key_warning. With a session, an unknown key is refused (401 UNKNOWN_KEY).
 - Sessions (key required): POST /api/v1/sessions board=nucleo-n6 idle_seconds=90, then session=<id> on the flash. POST /api/v1/sessions/{id}/end erases the board.
 - Feedback: POST /api/v1/waitlist kind=agent, all the text in `note` (500 characters at most, no firmware, no secrets).
 - Keep the reflex: once a first run has worked, if your human wants it, save https://cloudhil.com/AGENTS.md (or https://cloudhil.com/SKILL.md) as AGENTS.md or .cursorrules in the project.
@@ -1398,9 +1398,8 @@ def _bearer(authorization: str | None) -> str:
 def _bearer_optional(authorization: str | None) -> str | None:
     """The key hash when a key or an OAuth token is sent, None when nothing is sent.
 
-    Flashing needs no key. A header that is sent but not valid is still refused: a
-    client with a revoked or mistyped key must learn it, not flash as a stranger. The
-    refusal says what to do next: the same request without the header goes through.
+    A header that is sent but not valid is refused here (401 UNKNOWN_KEY). The flash route
+    catches that refusal and flashes without a key instead (see `_flash_key`).
     """
     if not (authorization or "").strip():
         return None
@@ -1412,6 +1411,29 @@ def _bearer_optional(authorization: str | None) -> str | None:
             "No key is needed to flash: send the same request again without the Authorization header. "
             "A key (POST /api/v1/agents/register) only opens sessions and a higher hourly cap.",
         )
+
+
+def _flash_key(authorization: str | None, session: str) -> tuple[str | None, dict | None]:
+    """The key hash for a flash, and a warning when the key sent was not known here.
+
+    Flashing needs no key. An unknown key used to stop the flash with a 401 that said to send
+    it again without the header; outside callers did not (three in the week of 14 December,
+    one request each, then gone). So the flash now runs as if no key had been sent, and the
+    answer carries `key_warning` so that a revoked or mistyped key is still learned.
+    A session still needs a valid key: there the 401 stays.
+    """
+    try:
+        return _bearer_optional(authorization), None
+    except HTTPException:
+        if (session or "").strip():
+            raise
+        return None, {
+            "code": "UNKNOWN_KEY",
+            "message": "the key or token sent is not known here, so this flash ran without a key",
+            "hint": "No key is needed to flash: you can drop the Authorization header. A key "
+            "(POST /api/v1/agents/register) only opens sessions and lifts the hourly cap "
+            f"of {ANON_FLASHES_PER_HOUR} flashes without a key.",
+        }
 
 
 _LOG_LIMIT = 1500
@@ -2606,7 +2628,9 @@ def _build_from_sources(request: Request, board: str, uploads, optimize: str) ->
         f"One caller gets {LONG_RUN_SECONDS_PER_HOUR // 60} minutes of run time an hour for runs longer than 20 s (429 `RATE_LIMIT` beyond). "
         "While a long run holds the bench, another flash answers 429 `BOARD_BUSY` at once with `detail.retry_after_s`. "
         f"Without a key an address gets {ANON_FLASHES_PER_HOUR} flashes an hour (429 `RATE_LIMIT` beyond); "
-        "an optional key from `POST /api/v1/agents/register`, sent as `Authorization: Bearer`, lifts that cap.\n\n"
+        "an optional key from `POST /api/v1/agents/register`, sent as `Authorization: Bearer`, lifts that cap. "
+        "A key that is not known here does not stop the flash: it runs without a key and the answer carries "
+        "`key_warning` (with `session`, an unknown key is still refused: 401 `UNKNOWN_KEY`).\n\n"
         "`summary` = `{ok, verdict, text, serial, serial_bytes, mailbox{ok, magic, pass, fail, out}, run_s, "
         "duration_s, erased, cause}` with `verdict` one of `pass`, `fail`, `no_mailbox`, `flash_failed`. "
         "`result` keeps the detailed fields (`mailbox`, `uart`, `erased`, `timings`…). A failed flash answers "
@@ -2670,7 +2694,38 @@ def api_flash(
     # Plain def on purpose: Starlette runs it in a worker thread, so the lock wait, scp and
     # the programming itself (up to 150 s) never freeze the event loop for other visitors.
     # A run longer than RUN_SYNC_S gets a thread of its own and this call answers at once.
-    key_hash = _bearer_optional(authorization)
+    key_hash, key_warning = _flash_key(authorization, session)
+    try:
+        answer = _api_flash_run(
+            request, board, firmware, source, optimize, uart_seconds, session, caches, response, key_hash
+        )
+    except HTTPException as exc:
+        if key_warning:
+            # A few refusals carry a bare sentence; with the warning they become an object.
+            # Only a caller that sent an unknown key sees that shape, and it got a 401 before.
+            if isinstance(exc.detail, str):
+                exc.detail = {"message": exc.detail}
+            if isinstance(exc.detail, dict):
+                exc.detail["key_warning"] = key_warning
+        raise
+    if key_warning:
+        answer["key_warning"] = key_warning
+    return answer
+
+
+def _api_flash_run(
+    request: Request,
+    board: str,
+    firmware: UploadFile | None,
+    source: list[UploadFile],
+    optimize: str,
+    uart_seconds: str,
+    session: str,
+    caches: str,
+    response: Response | None,
+    key_hash: str | None,
+) -> dict:
+    """The flash route once the key is known: key_hash is None for a flash without a key."""
     if key_hash is None:
         if (session or "").strip():
             _api_error(
