@@ -16,6 +16,7 @@
     <li>Résultats : mots de mailbox, capture UART, identifiant de carte, statut. Aucune adresse ni clé en clair.</li>
     <li>Notes de retour (500 caractères max). Les e-mails, s’ils sont donnés, sont hachés.</li>
     <li>Adresses IP hachées avant stockage. Les limites de débit utilisent l’IP vive, puis l’oublient.</li>
+    <li>La famille du programme qui appelle (navigateur, agent IA, script, robot), lue dans son en-tête User-Agent. L’en-tête lui-même n’est pas gardé.</li>
     <li>Empreintes des clés d’agent (la clé <code>ch_</code> brute n’est montrée qu’une fois).</li>
     <li>Identifiants OAuth, URI de redirection, codes et jetons hachés.</li>
   </ul>
@@ -42,6 +43,7 @@
     <li>Job results: mailbox words, UART capture, board id, status. No client address or key in clear.</li>
     <li>Waitlist notes (max 500 characters). Emails, if given, are stored hashed.</li>
     <li>Client IP addresses hashed before storage. Rate limits use the live IP, then drop it.</li>
+    <li>The kind of program that calls (browser, AI agent, script, robot), read from its User-Agent header. The header itself is not kept.</li>
     <li>Agent API key hashes (the raw <code>ch_</code> key is shown once and not stored in clear).</li>
     <li>OAuth client ids, redirect URIs, hashed authorization codes, hashed access and refresh tokens.</li>
   </ul>

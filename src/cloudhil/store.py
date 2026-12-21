@@ -404,6 +404,17 @@ def usage_totals(since: int, now: int) -> dict:
             c.close()
 
 
+def bench_figures(now: int) -> dict:
+    """What the bench has done, for the home page (see usage.bench_figures)."""
+    from cloudhil import usage
+
+    c = _conn()
+    try:
+        return usage.bench_figures(c, now)
+    finally:
+        c.close()
+
+
 def contact_totals(since: int, now: int) -> dict:
     """Weekly numbers of outside addresses at each step before a flash. Totals only."""
     from cloudhil import usage

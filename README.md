@@ -84,7 +84,7 @@ Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), 
 Every route, its fields and an example answer: https://cloudhil.tech/api
 
 `POST /api/v1/jobs/flash` `board=` + `firmware=@file.elf` `uart_seconds=2` (no account, no key; the default is 20, and 2 is enough for a hello) → result plus `result_token` and `result_url`  
-Free; one run at a time on the bench (429 `BOARD_BUSY` if it is busy).  
+Free; one run at a time on the bench, first come first served: a flash sent while it is busy keeps its place in the line (202 `queued` when its turn is far).  
 Longer runs (`uart_seconds` above 20, up to 600) answer 202 at once; read the job back with `result_url` after `poll_after_s` seconds.
 
 `GET /api/v1/jobs/{id}?token=<result_token>` (that is `result_url`) → `result.mailbox` and `result.uart`  

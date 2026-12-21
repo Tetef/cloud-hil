@@ -19,7 +19,7 @@
     </ul>
     <p>{% if lang == 'fr' %}Utilisez https://. Le http:// nu est redirigé et ne flashe pas. Ne publiez pas la clé si vous en utilisez une.{% else %}Use https://. Plain http:// redirects and will not flash. Do not put a key on a public page if you use one.{% endif %}</p>
     <h2>{% if lang == 'fr' %}1. Gratuit{% else %}1. Free{% endif %}</h2>
-    <p>{% if lang == 'fr' %}Flasher est gratuit ; une seule exécution à la fois sur le banc (HTTP 429 <code>BOARD_BUSY</code> s’il est occupé).{% else %}Flashing is free; one run at a time on the bench (HTTP 429 <code>BOARD_BUSY</code> if it is busy).{% endif %}</p>
+    <p>{% if lang == 'fr' %}Flasher est gratuit ; une seule exécution à la fois sur le banc. S’il est occupé, votre envoi prend sa place dans la file : la réponse attend son tour, ou donne tout de suite <code>result_url</code> (HTTP 202, <code>queued</code>) si le tour est loin.{% else %}Flashing is free; one run at a time on the bench. If it is busy, your flash takes its place in the line: the answer waits for its turn, or gives <code>result_url</code> at once (HTTP 202, <code>queued</code>) when the turn is far.{% endif %}</p>
     <h2>{% if lang == 'fr' %}2. Compiler le hello{% else %}2. Compile the hello{% endif %}</h2>
     <div class="code"><div class="bar"><i></i><span>nucleo-f4</span><button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button></div>
     <pre>curl -fsSL -o hello.c https://cloudhil.com/hello/src/hello.c

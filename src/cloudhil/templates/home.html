@@ -84,6 +84,20 @@
   </div>
 </section>
 
+{# What the bench has done. Counted by the server; the share is shown when it says something good and means something. #}
+{% if figures and figures.runs >= 100 %}
+<section id="figures">
+  <div class="wrap">
+    <ul class="stats">
+      <li><b>{{ figures.runs }}</b><span>{% if lang == 'fr' %}firmwares exécutés sur une vraie carte depuis {{ figures.since_fr }}, nos propres essais compris{% else %}firmware runs on a real board since {{ figures.since_en }}, our own tests included{% endif %}</span></li>
+      {% if figures.ok_percent and figures.ok_percent >= 90 %}<li><b>{{ figures.ok_percent }}{% if lang == 'fr' %}&nbsp;{% endif %}%</b><span>{% if lang == 'fr' %}des firmwares arrivés sur une carte sont revenus avec un résultat, ces 30 derniers jours{% else %}of the firmware that reached a board came back with a result, over the last 30 days{% endif %}</span></li>{% endif %}
+      <li><b>{% if lang == 'fr' %}10 à 35&nbsp;s{% else %}10 to 35&nbsp;s{% endif %}</b><span>{% if lang == 'fr' %}de l’envoi au résultat, pour une exécution de 2 secondes{% else %}from upload to result, for a 2-second run{% endif %}</span></li>
+      <li><b>0</b><span>{% if lang == 'fr' %}compte à créer, clé à garder ou centime à payer{% else %}accounts to create, keys to keep or cents to pay{% endif %}</span></li>
+    </ul>
+  </div>
+</section>
+{% endif %}
+
 <section id="why">
   <div class="wrap">
     <div class="sec-head">

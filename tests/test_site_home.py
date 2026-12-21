@@ -37,6 +37,13 @@ class HomeAgentPromptTests(unittest.TestCase):
         self.assertIn("<pre>Mesure le temps de calcul d’une FFT 1024 points d’une STM32F4 sur cloudhil.tech</pre>", r.text)
         self._first_page(r.text)
 
+    def test_footer_contact_is_an_address_that_exists(self):
+        """tinab.com/contact went away with the phone app: the footer kept a dead link for six days."""
+        for path in ("/", "/fr", "/quickstart", "/privacy"):
+            html = self.client.get(path).text
+            self.assertIn('<a href="mailto:contact@cloudhil.com">Contact</a>', html, path)
+            self.assertNotIn("tinab.com/contact", html, path)
+
     def _first_page(self, html: str):
         """Five prompts to swipe through, each ending with the site; and what the first page no longer says."""
         import re

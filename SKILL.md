@@ -46,7 +46,7 @@ Do not claim hardware-tested without that job. Do not offer other boards (no H72
 3. `POST /api/v1/jobs/flash` with `board=`, `firmware=@file.elf` (or `source=@file.c`) and `uart_seconds=2`. `uart_seconds` is 0 to 600 and defaults to 20. The answer holds the result plus `result_token` and `result_url`.
 4. Read `summary`: `verdict` (`pass`, `fail`, `no_mailbox`, `flash_failed`), `serial`, `mailbox`, `duration_s`, `cause`. `GET result_url` reads the job again.
 
-Above 20 seconds the POST answers 202 with `status` and `poll_after_s`. Wait that long, then `GET result_url`, and repeat while `status` is `queued` or `running`.
+Above 20 seconds, or when other flashes are ahead for long, the POST answers 202 with `status` and `poll_after_s`: the job is taken, do not send it again. Wait that long, then `GET result_url`, and repeat while `status` is `queued` or `running`.
 
 Through MCP, the tools are `list_boards`, `flash_elf`, `get_job` and `send_feedback`, with no account and no key.
 

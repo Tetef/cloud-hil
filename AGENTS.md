@@ -118,6 +118,8 @@ Read `summary` first:
 
 The POST waits for the programming, the run and the erase, then answers 200 with the result. Allow 200 seconds on the client. Measured on 2026-11-17 on the four boards: 8 to 36 s for a run of 2 s, 32 to 44 s for a run of 20 s.
 
+When other flashes are ahead of yours, the POST waits for its turn. If the turn is more than about 90 seconds away, it answers 202 with `status: queued`, `ahead` and `start_in_s`: the job keeps its place in the line, do not send it again, and read it like a long run.
+
 ### Long run (21 to 600 seconds)
 
 The POST does not wait. It answers HTTP 202 within a few seconds with `status` (`queued` or `running`), `job`, `result_token`, `result_url` and `poll_after_s`. Wait that many seconds, `GET result_url`, and repeat while `status` is `queued` or `running`. The final answer is the same as a short run's.
@@ -159,8 +161,9 @@ Privacy: https://cloudhil.tech/privacy
 
 ### Limits and errors
 
-- One run at a time on the bench. A flash that finds it busy answers 429 `BOARD_BUSY` (with `retry_after_s` when a long run holds it): try again a little later.
-- A board still held by the previous run, or by a session, answers 409 `BOARD_BUSY` with the reason and `retry_after_s`: wait, or flash another board.
+- One run at a time on the bench, first come first served. A busy bench does not refuse a flash: it puts it in the line (202 `queued`, see "Read the result"). `line` in `GET /api/v1/status` says how many flashes there are and in how many seconds a new one would start.
+- The line takes 30 flashes, 5 of them from one caller. Beyond that: 429 `BOARD_BUSY` with `retry_after_s`.
+- A board held by somebody's session, or not erased yet, answers 409 `BOARD_BUSY` with the reason and `retry_after_s`: wait, or flash another board.
 - A board the service has set aside (its debug link was lost) answers 503 `BOARD_QUARANTINED`. `detail.ready_boards` names the boards that take a flash right now.
 - Without a key: 30 flashes per hour per address. Runs longer than 20 s share 30 minutes of run time per hour and per caller. Beyond either limit: 429 `RATE_LIMIT`.
 - 400 `ELF_REJECTED`: bad image, wrong file type for the board, or an image the checks refuse ("Forbidden").

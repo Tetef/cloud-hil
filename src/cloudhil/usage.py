@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import ipaddress
+import json
 import re
 import sqlite3
 import tomllib
@@ -61,6 +62,36 @@ def ip_scope(ip: str | None) -> str:
     if any(addr.version == n.version and addr in n for n in _PRIVATE):
         return "private"
     return "public"
+
+
+# The kind of program behind a request, read from its User-Agent header. Only this one word is
+# kept in the request log, never the header. The first pattern found wins: an assistant that
+# fetches a page for its user writes "Mozilla/5.0 (compatible; Claude-User/1.0)", and a crawler
+# also starts with Mozilla. A robot that passes itself off as a browser counts as a browser.
+CALLER_KINDS = ("browser", "agent", "script", "robot", "action", "other")
+_CALLER_PATTERNS = (
+    ("action", re.compile(r"cloudhil-action", re.I)),
+    ("agent", re.compile(
+        r"claude-user|claude-code|claude/|claudeai|chatgpt-user|openai-mcp|codex|perplexity-user|mistralai-user"
+        r"|cursor|copilot|gemini-cli|opencode|aider|cline|windsurf|\bmcp\b|modelcontextprotocol", re.I)),
+    ("robot", re.compile(
+        r"bot\b|bot/|crawl|spider|slurp|headless|monitor|uptime|scan|preview|archiv|externalhit|glama|lighthouse"
+        r"|censys|zgrab|nuclei|masscan|feed", re.I)),
+    ("script", re.compile(
+        r"^(curl|wget|python|httpx|aiohttp|requests|node|undici|axios|got|deno|bun|go-http-client|go-resty|okhttp"
+        r"|java|apache-httpclient|ruby|php|perl|libwww|powershell|postman|insomnia|reqwest|rust)", re.I)),
+    ("script", re.compile(r"powershell", re.I)),
+    ("browser", re.compile(r"^mozilla/|^opera/", re.I)),
+)
+
+
+def caller_kind(user_agent: str | None) -> str:
+    """One word of CALLER_KINDS for a User-Agent header."""
+    ua = (user_agent or "").strip()[:400]
+    for kind, pattern in _CALLER_PATTERNS:
+        if pattern.search(ua):
+            return kind
+    return "other"
 
 
 def week_bounds(week: str | None = None, now: dt.datetime | None = None) -> tuple[str, int, int]:
@@ -274,6 +305,9 @@ def why_included(row: dict, excl: dict) -> str | None:
     return None
 
 
+ACTION_WITHOUT_KEY = "GitHub Action without a key: one repository cannot be told from another"
+
+
 def why_excluded(row: dict, excl: dict) -> str | None:
     """A flash is excluded when its key, its voucher or its address is listed.
 
@@ -289,6 +323,9 @@ def why_excluded(row: dict, excl: dict) -> str | None:
             return f"voucher: {reason}"
     if why_included(row, excl):
         return None
+    if row.get("via") == "action" and not row["key"]:
+        # The GitHub Action runs from a new address each time: every run would be a new user.
+        return ACTION_WITHOUT_KEY
     if row["ip"] in excl["ip_hashes"]:
         return f"ip: {excl['ip_hashes'][row['ip']]}"
     if row["scope"] in excl["scopes"]:
@@ -445,10 +482,28 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     }
 
 
+def bench_figures(conn: sqlite3.Connection, now: int) -> dict:
+    """What the bench has done, for the home page: every caller included, our own tests too.
+
+    `runs`: firmware that ran on a board and came back with a result, since `since`.
+    `ok_share`: of the firmware that reached a board in the last 30 days, the part that did
+    (None under 50 flashes: a share of a handful says nothing).
+    """
+    runs, since = conn.execute(
+        "SELECT COUNT(*), MIN(ts) FROM (SELECT id, ts FROM jobs WHERE status='ok' UNION ALL "
+        "SELECT job, ts FROM flash_log WHERE ok=1 AND job NOT IN (SELECT id FROM jobs WHERE status='ok'))"
+    ).fetchone()
+    sent, ok = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(ok), 0) FROM flash_log WHERE ts>=?", (now - 30 * 86400,)
+    ).fetchone()
+    return {"runs": int(runs), "since": since, "ok_share": (ok / sent) if sent >= 50 else None}
+
+
 # What an outside address did on the way to a flash. The request log (table events, kind
-# 'http') keeps a path, a status and a hashed address: no method, no user agent, no address
-# class. A crawler that fetches a document is therefore counted at that step; the steps that
-# show an intention are boards, hello_binary, registered and the two flash steps.
+# 'http') keeps a path, a status, a hashed address and, since 22 December 2026, the kind of
+# program (caller_kind): no method, no user agent, no address class. A crawler that fetches a
+# document is therefore counted at that step; the steps that show an intention are boards,
+# hello_binary, registered and the two flash steps, and `callers` splits the first ones by kind.
 # Without the address class, an address on a private network that is not listed one by one
 # cannot be told from an outside one in that log; the service listens on this machine only,
 # so every other request came through nginx with the address nginx saw.
@@ -484,6 +539,22 @@ def _our_addresses(excl: dict) -> set[str]:
     return ours
 
 
+# The steps split by kind of program. A flash sent through the MCP endpoint is a line of the
+# flash log, which has no kind: it is not in this split.
+CALLER_STEPS = ("visited", "agent_docs", "manual_pages", "mcp", "hello_binary", "flash_sent")
+
+
+def _kind_of(meta: str | None) -> str:
+    """'' for a line written before the kind was kept."""
+    if not meta:
+        return ""
+    try:
+        kind = json.loads(meta).get("c")
+    except (ValueError, AttributeError):
+        return ""
+    return kind if kind in CALLER_KINDS else ""
+
+
 def _contact_week(
     conn: sqlite3.Connection,
     start: int,
@@ -492,20 +563,29 @@ def _contact_week(
     ours: set[str],
     our_keys: set[str],
     statuses: dict[str, int],
+    callers: dict[str, dict[str, set[str]]],
 ) -> dict[str, set[str]]:
     steps: dict[str, set[str]] = {name: set() for name in CONTACT_STEPS}
+
+    def reached(step: str, who: str, meta: str | None) -> None:
+        kind = _kind_of(meta)
+        if kind and step in CALLER_STEPS:
+            callers.setdefault(kind, {}).setdefault(step, set()).add(who)
+        if kind != "action":  # a new address at each run: it would swell every step
+            steps[step].add(who)
+
     if _has_table(conn, "events"):
         for r in conn.execute(
-            "SELECT DISTINCT ip_hash FROM events WHERE kind='http' AND status=200 AND ts>=? AND ts<?",
+            "SELECT DISTINCT ip_hash, meta FROM events WHERE kind='http' AND status=200 AND ts>=? AND ts<?",
             (start, end),
         ):
             if r["ip_hash"] and r["ip_hash"] not in ours:
-                steps["visited"].add(r["ip_hash"])
+                reached("visited", r["ip_hash"], r["meta"])
         by_path = {path: name for name, paths in CONTACT_PATHS.items() for path in paths}
         marks = ",".join("?" for _ in by_path)
         for r in conn.execute(
-            "SELECT ip_hash, path, status, COUNT(*) AS n FROM events WHERE kind='http' AND ts>=? AND ts<? "
-            f"AND (path IN ({marks}) OR path LIKE ?) GROUP BY ip_hash, path, status",
+            "SELECT ip_hash, path, status, meta, COUNT(*) AS n FROM events WHERE kind='http' AND ts>=? AND ts<? "
+            f"AND (path IN ({marks}) OR path LIKE ?) GROUP BY ip_hash, path, status, meta",
             (start, end, *by_path, _HELLO_PREFIX + "%"),
         ):
             who = r["ip_hash"]
@@ -518,7 +598,7 @@ def _contact_week(
                 code = str(r["status"])
                 statuses[code] = statuses.get(code, 0) + r["n"]
             if name in _ANY_STATUS or r["status"] == 200:
-                steps[name].add(who)
+                reached(name, who, r["meta"])
     # A flash sent through the MCP endpoint is a line of the flash log, not a request to the flash route.
     for row in flash_rows(conn, start, end):
         who = row["ip"]
@@ -533,6 +613,10 @@ def _contact_week(
     return steps
 
 
+def _counted(callers: dict[str, dict[str, set[str]]]) -> dict[str, dict[str, int]]:
+    return {k: {s: len(callers[k][s]) for s in CALLER_STEPS if s in callers[k]} for k in CALLER_KINDS if k in callers}
+
+
 def contact_totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     """Per week, how many outside addresses reached each step on the way to a flash.
 
@@ -544,6 +628,7 @@ def contact_totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -
     ours = _our_addresses(excl)
     weeks: list[dict] = []
     whole: dict[str, set[str]] = {name: set() for name in CONTACT_STEPS}
+    all_callers: dict[str, dict[str, set[str]]] = {}
     statuses: dict[str, int] = {}
     monday = dt.datetime.fromtimestamp(since, PARIS).date()
     monday -= dt.timedelta(days=monday.weekday())
@@ -555,8 +640,19 @@ def contact_totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -
         label, start, end = week_bounds(f"{iso.year}-W{iso.week:02d}")
         if start > now:
             break
-        steps = _contact_week(conn, start, min(end, now + 1), excl, ours, our_keys, statuses)
-        weeks.append({"week": label, "complete": now >= end, **{k: len(v) for k, v in steps.items()}})
+        callers: dict[str, dict[str, set[str]]] = {}
+        steps = _contact_week(conn, start, min(end, now + 1), excl, ours, our_keys, statuses, callers)
+        weeks.append(
+            {
+                "week": label,
+                "complete": now >= end,
+                **{k: len(v) for k, v in steps.items()},
+                "callers": _counted(callers),
+            }
+        )
+        for kind, by_step in callers.items():
+            for name, found in by_step.items():
+                all_callers.setdefault(kind, {}).setdefault(name, set()).update(found)
         for name, found in steps.items():
             whole[name] |= found
         monday += dt.timedelta(days=7)
@@ -578,6 +674,8 @@ def contact_totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -
         },
         "weeks": weeks,
         "period": {name: len(found) for name, found in whole.items()},
+        "callers": _counted(all_callers),
+        "callers_unit": "outside hashed address, once per kind of program; kept since 22 December 2026",
         "stopped": {
             "intent_no_flash": len(intent - whole["flash_sent"]),
             "flash_sent_no_ok": len(whole["flash_sent"] - whole["flash_ok"]),

@@ -57,13 +57,14 @@ TOOLS = [
             "Pass the binary as elf_base64, or elf_url on https. Do not pass a filesystem path. "
             "No compiler at hand: pass `sources` (C files as text) in place of the ELF and the bench host builds them "
             "with the board's fixed command; compiling locally stays the better way (faster, your own flags and libraries). "
-            "Free; one run at a time on the bench. "
+            "Free; one run at a time on the bench, first come first served. "
             "Returns result.mailbox "
             "(NNOK 0x4E4E4F4B) and result.uart. nucleo-n6 and lpc55569-evk require .elf. "
             "A run lasts at most 10 minutes (uart_seconds), then the board is erased for privacy. Up to 20 s the "
             "answer comes with the result, in under a minute. A longer run is answered at once with status "
             "\"running\" and poll_after_s: call get_job with job_id and result_token after that delay, and again "
-            "while status is \"queued\" or \"running\". "
+            "while status is \"queued\" or \"running\". When other flashes are ahead for long, a short run is answered "
+            "\"queued\" the same way: it keeps its place in the line, do not send it again. "
             "No account and nothing to connect. The answer carries result_token: pass it to get_job to read the job again."
         ),
         "inputSchema": {
@@ -128,7 +129,7 @@ TOOLS = [
         "name": "get_job",
         "title": "Get flash job result",
         "description": (
-            "Read a flash job again: status and result (uart, mailbox, erased). For a run longer than 20 s, "
+            "Read a flash job again: status and result (uart, mailbox, erased). For a run longer than 20 s, or a flash that waits in the line, "
             "this is how the result is read: status is queued or running until it is over (wait poll_after_s). Pass job_id and the "
             "result_token of the flash answer. No account needed. (A connected account also reads its own jobs without a token.)"
         ),

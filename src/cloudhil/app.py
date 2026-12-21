@@ -262,6 +262,19 @@ _bench_run: dict = {"until": 0.0}  # when the run that holds the bench should be
 _flash_lock = threading.RLock()
 _FLASH_LOCK_WAIT = 120
 
+# The line in front of the bench. One board runs at a time, so every flash takes a place, first
+# come first served, and leaves it when its run is over. A short flash keeps its request open while
+# its turn is near; past LINE_HOLD seconds the answer is 202 with the place in the line, and the
+# result is read with result_url like the one of a long run. Before 22 December 2026 the caller
+# was sent away with 429 or 409 BOARD_BUSY and had to come back at the right moment.
+LINE_MAX = 30              # flashes in the line, the running one included
+LINE_MAX_PER_CALLER = 5    # of which for one key, or one address without a key
+LINE_HOLD = 90.0
+LINE_WAIT_MAX = 3600.0     # nobody waits longer than this for a turn
+_LINE_OVERHEAD = 30        # programming, reading and erase around a run, in seconds
+_line: list[dict] = []     # guarded by _line_turn; _line[0] has the bench
+_line_turn = threading.Condition()
+
 
 def _wants_html(request: Request) -> bool:
     accept = request.headers.get("accept", "")
@@ -401,7 +414,8 @@ class LogMiddleware(BaseHTTPMiddleware):
         resp = await call_next(request)
         path = request.url.path
         if not path.startswith("/static") and not path.startswith("/fonts"):
-            store.event("http", request.url.path, resp.status_code, ip)
+            kind = usage.caller_kind(request.headers.get("user-agent"))  # one word; the header is not kept
+            store.event("http", request.url.path, resp.status_code, ip, {"c": kind})
         return resp
 
 
@@ -847,13 +861,38 @@ def _page_i18n(lang: str, path: str) -> dict:
     }
 
 
+_figures_kept: tuple[float, dict | None] = (0.0, None)
+
+
+def _bench_figures() -> dict | None:
+    """The figures of the home page, counted again every five minutes at most."""
+    global _figures_kept
+    at, kept = _figures_kept
+    if kept is not None and time.monotonic() - at < 300:
+        return kept
+    try:
+        got = store.bench_figures(int(time.time()))
+    except Exception:  # noqa: BLE001 - the page is served without its figures
+        return kept
+    since = time.gmtime(got["since"]) if got["since"] else None
+    months = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+    figures = {
+        "runs": got["runs"],
+        "since_en": time.strftime("%B %Y", since) if since else "",
+        "since_fr": f"{months[since.tm_mon - 1]} {since.tm_year}" if since else "",
+        "ok_percent": int(got["ok_share"] * 100) if got["ok_share"] is not None else None,
+    }
+    _figures_kept = (time.monotonic(), figures)
+    return figures
+
+
 def _home_page(request: Request, lang: str):
     token = secrets.token_urlsafe(18)
     with _public_lock:
         last = dict(_last_public_job) if _last_public_job else None
     ctx = _page_i18n(lang, "")
     boards = _boards_live()
-    ctx.update({"boards": boards, "bench": _bench_summary(boards), "csrf": token, "last_job": last})
+    ctx.update({"boards": boards, "bench": _bench_summary(boards), "csrf": token, "last_job": last, "figures": _bench_figures()})
     resp = _render(request, "home.html", ctx)
     _csrf_set(resp, token)
     return resp
@@ -876,7 +915,8 @@ def home_fr(request: Request):
     description=(
         "`bench_state` is `online` (every board ready), `degraded` (some are), `offline` or `unknown`; "
         "`boards_ready` of `boards_total`; `probe_checked_at` is when the bench was last looked at (UTC); "
-        "`bench_busy` is true while a flash holds the bench.\n\n"
+        "`bench_busy` is true while a flash holds the bench; `line` says how many flashes are on the bench or waiting, "
+        "and in about how many seconds one sent now would start.\n\n"
         "Also: the run window (`run_window_s`, `run_waited_for_s`), round trips measured on the real bench "
         "(`round_trip_measured`), the error codes of the flash route (`errors`), the last public job "
         "(`last_job`) and the boards as in `GET /api/v1/boards`."
@@ -897,6 +937,7 @@ def api_status():
         "boards_total": summary["boards_total"],
         "probe_checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(wall)) if wall else None,
         "bench_busy": bool(boards[0]["bench_busy"]) if boards else False,
+        "line": dict(zip(("flashes", "start_in_s"), _line_ahead())),
         "rate_limit": "60/60s/ip",
         "register_limit": "8/60s/ip",
         "run_window_s": int(RUN_MAX_S),
@@ -988,11 +1029,11 @@ Same layout on the four boards: out[4] at base+0, pass at +0x10, fail at +0x14, 
 The firmware writes it, the bench reads it after the run.
 
 ## Limits
-- One run at a time on the bench.
+- One run at a time on the bench, first come first served. When other flashes are ahead for long the POST answers 202 with status queued, ahead and start_in_s: the job keeps its place, do not send it again, GET result_url after poll_after_s.
 - Without a key, 30 flashes an hour per address.
 - Runs above 20 s share 30 minutes of run time an hour per caller.
 - F4 and H7 run unprivileged behind an MPU trampoline (FLASH and DMA denied). N6 has no such stub.
-- Errors are JSON {detail:{code,message}}: RATE_LIMIT 429, BOARD_BUSY 429 (bench busy) or 409 (board held), ELF_REJECTED 400, SOURCE_REJECTED 400, BUILD_FAILED 400, BOARD_QUARANTINED 503 (detail.ready_boards lists the ready boards), HOST_UNREACHABLE 503.
+- Errors are JSON {detail:{code,message}}: RATE_LIMIT 429, BOARD_BUSY 429 (the line is full) or 409 (board held by a session), ELF_REJECTED 400, SOURCE_REJECTED 400, BUILD_FAILED 400, BOARD_QUARANTINED 503 (detail.ready_boards lists the ready boards), HOST_UNREACHABLE 503.
 - GET /api/v1/status gives the state of the bench and of each board.
 - Logs keep hashed addresses and hashed emails only.
 
@@ -2216,6 +2257,63 @@ _ERASE_TRIES = 20
 _erase_tries: dict[str, int] = {}
 
 
+def _line_left(place: dict) -> float:
+    """Seconds this place still needs on the bench, as far as one can tell."""
+    whole = place["run_s"] + _LINE_OVERHEAD
+    return max(5.0, whole - (time.monotonic() - place["since"])) if place["since"] else whole
+
+
+def _line_ahead(place: dict | None = None) -> tuple[int, int]:
+    """(flashes ahead, seconds before the turn) of a place, or of a flash that would come now."""
+    with _line_turn:
+        before = _line[: _line.index(place)] if place in _line else ([] if place else list(_line))
+        return len(before), int(sum(_line_left(p) for p in before))
+
+
+def _line_join(caller: str, run_s: float) -> dict:
+    """Take the last place, or be refused when the line is full. Every place taken must be left."""
+    host_up = _pi_snapshot()[0]
+    with _line_turn:
+        mine = sum(1 for p in _line if p["caller"] == caller)
+        if len(_line) >= LINE_MAX or mine >= LINE_MAX_PER_CALLER:
+            wait = max(15, int(_line_left(_line[0])))
+            _api_error(
+                429,
+                "BOARD_BUSY",
+                f"you already have {mine} flashes in the line" if mine >= LINE_MAX_PER_CALLER else "the line for the bench is full",
+                hint=f"Read the result of the first ones, then send this one again: a place frees up in about {wait} s.",
+                retry_after_s=wait,
+            )
+        # With the bench host away nothing moves: nobody is kept behind somebody who waits for it.
+        place = {"id": secrets.token_hex(8), "caller": caller, "run_s": float(run_s), "since": 0.0, "through": not host_up}
+        _line.append(place)
+        if _line[0] is place:
+            place["since"] = time.monotonic()
+        return place
+
+
+def _line_first(place: dict) -> bool:
+    with _line_turn:
+        return place["through"] or _line[0] is place
+
+
+def _line_wait(place: dict, seconds: float) -> bool:
+    with _line_turn:
+        return _line_turn.wait_for(lambda: place["through"] or _line[0] is place, timeout=seconds)
+
+
+def _line_leave(place: dict, host_away: bool = False) -> None:
+    with _line_turn:
+        if place in _line:
+            _line.remove(place)
+        if host_away:
+            for p in _line:
+                p["through"] = True
+        if _line and not _line[0]["since"]:
+            _line[0]["since"] = time.monotonic()
+        _line_turn.notify_all()
+
+
 def _board_held(board: str, held: dict) -> None:
     """Refuse a flash on a board that a run or a session still holds: say why, and for how long.
 
@@ -2541,8 +2639,8 @@ def _read_sources(uploads) -> dict[str, bytes]:
     return files
 
 
-def _build_from_sources(request: Request, board: str, uploads, optimize: str) -> tuple[_MemUpload, dict]:
-    """Compile the sources on the bench host. Returns the ELF as an upload and what to tell about the build."""
+def _build_plan(board: str, uploads, optimize: str) -> tuple[str, dict[str, bytes]]:
+    """What a build needs, checked without the bench: (optimisation flag, sources)."""
     spec = BOARDS.get(board)
     if not spec or board not in BUILD_LD:
         raise HTTPException(400, "unknown board")
@@ -2558,6 +2656,11 @@ def _build_from_sources(request: Request, board: str, uploads, optimize: str) ->
     files = _read_sources(uploads)
     if store.board_quarantine_reason(board):
         _set_aside_refusal(board)
+    return opt, files
+
+
+def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_MemUpload, dict]:
+    """Compile the sources on the bench host. Returns the ELF as an upload and what to tell about the build."""
     if not _flash_lock.acquire(timeout=_FLASH_LOCK_WAIT):
         _api_error(429, "BOARD_BUSY", "flash bench busy", cause=_failure_cause("busy", None))
     try:
@@ -2626,7 +2729,9 @@ def _build_from_sources(request: Request, board: str, uploads, optimize: str) ->
         "(`status` `ok` or `error`, same `summary` and `result`). When the serial output is longer than 2000 characters, "
         "`summary.serial` holds the first 2000 and `summary.serial_tail` the last 2000.\n\n"
         f"One caller gets {LONG_RUN_SECONDS_PER_HOUR // 60} minutes of run time an hour for runs longer than 20 s (429 `RATE_LIMIT` beyond). "
-        "While a long run holds the bench, another flash answers 429 `BOARD_BUSY` at once with `detail.retry_after_s`. "
+        "One run at a time, first come first served: when other flashes are ahead, the answer waits for its turn, or is 202 "
+        "`queued` with `ahead` and `start_in_s` if the turn is more than about 90 s away; the job keeps its place, do not send "
+        "it again. The line takes 30 flashes, 5 of them from one caller (429 `BOARD_BUSY` with `detail.retry_after_s` beyond). "
         f"Without a key an address gets {ANON_FLASHES_PER_HOUR} flashes an hour (429 `RATE_LIMIT` beyond); "
         "an optional key from `POST /api/v1/agents/register`, sent as `Authorization: Bearer`, lifts that cap. "
         "A key that is not known here does not stop the flash: it runs without a key and the answer carries "
@@ -2749,29 +2854,18 @@ def _api_flash_run(
     sources = [up for up in (source or []) if getattr(up, "filename", None)]
     if sources and firmware is not None and getattr(firmware, "filename", None):
         _api_error(400, "SOURCE_REJECTED", "send `firmware` or `source`, not both")
-    if not sources:
-        if firmware is None:
-            _api_error(
-                400,
-                "ELF_REJECTED",
-                "no firmware",
-                hint="Send the image as `firmware` (.elf .bin .hex), or C files as `source` to have them built on the bench host.",
-            )
-        return _accepted(
-            _flash_or_start(request, board, firmware, uart_seconds, session, key_hash=key_hash, caches=caches_on),
-            response,
+    if not sources and firmware is None:
+        _api_error(
+            400,
+            "ELF_REJECTED",
+            "no firmware",
+            hint="Send the image as `firmware` (.elf .bin .hex), or C files as `source` to have them built on the bench host.",
         )
-    built, build = _build_from_sources(request, board, sources, optimize)
-    try:
-        answer = _flash_or_start(
-            request, board, built, uart_seconds, session, key_hash=key_hash, build=build, caches=caches_on
-        )
-    except HTTPException as exc:
-        if isinstance(exc.detail, dict):
-            exc.detail["build"] = build
-        raise
-    answer["build"] = build
-    return _accepted(answer, response)
+    plan = _build_plan(board, sources, optimize) if sources else None
+    return _accepted(
+        _flash_or_start(request, board, firmware, uart_seconds, session, key_hash=key_hash, plan=plan, caches=caches_on),
+        response,
+    )
 
 
 def _accepted(answer: dict, response: Response | None) -> dict:
@@ -2809,18 +2903,26 @@ def _long_view(entry: dict) -> dict:
     """Where a long run stands, for its caller."""
     now = time.time()
     board, run_s = entry["board"], entry["run_s"]
-    if entry["state"] == "queued":
+    if entry["state"] in ("queued", "building"):
         waited = int(now - float(entry["accepted"]))
+        ahead, start_in = _line_ahead(entry["place"]) if entry.get("place") else (0, 0)
+        if entry["state"] == "building":
+            text = f"{board}: the bench is building the sources; the run of {run_s} s comes next."
+        elif ahead:
+            text = (
+                f"{board}: in the line for the bench for {waited} s, {ahead} flash{'es' if ahead > 1 else ''} ahead, "
+                f"start in about {start_in} s; the run of {run_s} s has not started."
+            )
+        else:
+            text = f"{board}: waiting for the bench for {waited} s; the run of {run_s} s has not started."
         return {
             "status": "queued",
             "board": board,
             "run_s": run_s,
-            "poll_after_s": 15,
-            "summary": {
-                "ok": None,
-                "verdict": "queued",
-                "text": f"{board}: waiting for the bench for {waited} s; the run of {run_s} s has not started.",
-            },
+            "ahead": ahead,
+            "start_in_s": start_in,
+            "poll_after_s": max(10, min(60, start_in)) if ahead else 15,
+            "summary": {"ok": None, "verdict": "queued", "text": text},
         }
     elapsed = max(0.0, now - float(entry["started"]))
     left = float(run_s) + 25 - elapsed
@@ -2846,30 +2948,130 @@ def _flash_or_start(
     session: str,
     *,
     key_hash: str | None,
-    build: dict | None = None,
+    plan: tuple[str, dict[str, bytes]] | None = None,
     caches: bool = False,
 ) -> dict:
-    """A run of up to RUN_SYNC_S: flash and wait for the result, as always. A longer run: start
-    it, and answer with the job's reference as soon as nothing has refused it. Nobody holds a
-    request open for ten minutes."""
+    """Take a place in the line, then the bench. A run of up to RUN_SYNC_S whose turn comes soon:
+    flash and wait for the result, as always. A longer run, or a turn that is far: answer with the
+    job's reference as soon as nothing has refused it. Nobody holds a request open for ten minutes.
+
+    plan: the sources to build on the bench host in place of `firmware` (see _build_plan)."""
     uart_s = _uart_seconds(uart_seconds)
-    if uart_s <= RUN_SYNC_S:
-        return _flash(request, board, firmware, uart_seconds, session, key_hash=key_hash, caches=caches)
+    long_run = uart_s > RUN_SYNC_S
     caller = f"k:{key_hash}" if key_hash else "a:" + store.ip_hash(_client_ip(request))
-    charge = _long_run_charge(caller, uart_s)
-    # The upload is read now: the request is over long before the run is.
-    upload = _MemUpload(getattr(firmware, "filename", None) or "fw.bin", firmware.file.read(2_000_001))
+    place = _line_join(caller, uart_s)
+    handed = False  # once a thread has the place, the thread leaves it
+    host_away = False
+    build: dict | None = None
+    try:
+        upload = firmware
+        if _line_first(place):
+            if plan:
+                upload, build = _build_on_bench(board, *plan)
+            if not long_run:
+                answer = _flash(request, board, upload, uart_seconds, session, key_hash=key_hash, caches=caches)
+                if build:
+                    answer["build"] = build
+                return answer
+        elif not plan:
+            # Its turn is not now: what is wrong with the image is said now all the same.
+            name, data = _admit_image(board, firmware, caches)
+            upload = _MemUpload(name, data)
+        charge = _long_run_charge(caller, uart_s) if long_run else None
+        if upload is firmware and not plan:
+            # The upload is read now: the request may be over long before the run is.
+            upload = _MemUpload(getattr(firmware, "filename", None) or "fw.bin", firmware.file.read(2_000_001))
+        entry, first = _start_job(
+            request, board, upload, uart_seconds, session,
+            key_hash=key_hash, plan=plan, build=build, caches=caches, place=place, charge=charge, run_s=uart_s,
+        )
+        handed = True
+    except HTTPException as exc:
+        if build and isinstance(exc.detail, dict):
+            exc.detail["build"] = build
+        host_away = isinstance(exc.detail, dict) and exc.detail.get("code") == "HOST_UNREACHABLE"
+        raise
+    finally:
+        if not handed:
+            _line_leave(place, host_away)
+    return _first_answer(entry, first, long_run)
+
+
+def _first_answer(entry: dict, first: queue.Queue, long_run: bool) -> dict:
+    """What the POST answers for a job that a thread has taken: its result when it is close,
+    a refusal when there is one, else the reference to read it later."""
+    began = time.monotonic()
+    while True:
+        try:
+            kind, value = first.get(timeout=0.2)
+        except queue.Empty:
+            waited = time.monotonic() - began
+            if waited < _LONG_FIRST_WAIT:
+                continue
+            if long_run:
+                break
+            if entry["state"] == "queued":
+                if waited + _line_ahead(entry["place"])[1] >= LINE_HOLD:
+                    break
+            elif entry["state"] == "building" and waited >= LINE_HOLD:
+                break
+            continue  # a short run on the board: its result is a few seconds away
+        if kind == "refused":
+            with _long_lock:
+                _long_jobs.pop(entry["job"], None)
+            raise value
+        return value
+    return {
+        "ok": True,
+        "job": entry["job"],
+        **_long_view(entry),
+        "result_token": entry["token"],
+        "result_url": _abs_public(f"/api/v1/jobs/{entry['job']}") + f"?token={entry['token']}",
+        **({"build": entry["build"]} if entry.get("build") else {}),
+        "hint": (
+            (
+                f"A run longer than {int(RUN_SYNC_S)} s is not waited for: the job is accepted and this answer comes at once. "
+                if long_run
+                else "Other flashes are ahead of this one: the job is accepted and keeps its place in the line; do not send it again. "
+            )
+            + "GET result_url after poll_after_s seconds; while `status` is \"queued\" or \"running\", "
+            "wait the poll_after_s of that answer and read again. The final answer has the `summary` and "
+            "`result` of a short flash. The board is erased when the run is over."
+        ),
+    }
+
+
+def _start_job(
+    request: Request,
+    board: str,
+    upload,
+    uart_seconds: str,
+    session: str,
+    *,
+    key_hash: str | None,
+    plan: tuple[str, dict[str, bytes]] | None,
+    build: dict | None,
+    caches: bool,
+    place: dict,
+    charge: list | None,
+    run_s: float,
+) -> tuple[dict, queue.Queue]:
+    """Give the job to a thread, which waits for its turn and leaves its place in the line."""
     job_id = secrets.token_hex(8)
     token = "cr_" + secrets.token_urlsafe(18)
     now = time.time()
     entry = {
+        "job": job_id,
+        "token": token,
         "state": "queued",
         "board": board,
         "accepted": now,
         "started": 0.0,
-        "run_s": round(uart_s, 2),
+        "run_s": round(run_s, 2),
         "access_hash": store.token_hash(token),
         "key_hash": key_hash,
+        "place": place,
+        "build": build,
     }
     with _long_lock:
         for old in [k for k, v in _long_jobs.items() if now - float(v.get("accepted") or 0) > 7200]:
@@ -2881,53 +3083,53 @@ def _flash_or_start(
         entry["started"] = time.time()
         entry["state"] = "running"
 
+    def refused(status_code: int, detail, exc: HTTPException) -> None:
+        if charge is not None and not entry["started"]:
+            charge[1] = 0.0  # the board never ran it: the run time is given back
+        entry.update(state="error", status_code=status_code, detail=detail)
+        first.put(("refused", exc))
+
     def work() -> None:
+        host_away = False
         try:
+            if not _line_wait(place, LINE_WAIT_MAX):
+                _api_error(429, "BOARD_BUSY", "the turn of this flash did not come in an hour", cause=_failure_cause("busy", None))
+            image = upload
+            if plan and not entry["build"]:
+                entry["state"] = "building"
+                image, entry["build"] = _build_on_bench(board, *plan)
             answer = _flash(
                 request,
                 board,
-                upload,
+                image,
                 uart_seconds,
                 session,
                 key_hash=key_hash,
                 preset={"job": job_id, "token": token, "on_start": on_start},
                 caches=caches,
             )
+            if entry["build"]:
+                answer["build"] = entry["build"]
             entry["state"] = "done"
             first.put(("ok", answer))
         except HTTPException as exc:
-            if not entry["started"]:
-                charge[1] = 0.0  # the board never ran it: the run time is given back
-            entry.update(state="error", status_code=exc.status_code, detail=exc.detail)
-            first.put(("refused", exc))
+            if isinstance(exc.detail, dict):
+                host_away = exc.detail.get("code") == "HOST_UNREACHABLE"
+                if entry["build"]:
+                    exc.detail["build"] = entry["build"]
+            refused(exc.status_code, exc.detail, exc)
         except Exception as exc:  # noqa: BLE001 - the job must end in a state its caller can read
-            if not entry["started"]:
-                charge[1] = 0.0
-            entry.update(state="error", status_code=500, detail={"code": "INTERNAL", "message": type(exc).__name__})
-            first.put(("refused", HTTPException(500, "internal error")))
+            refused(500, {"code": "INTERNAL", "message": type(exc).__name__}, HTTPException(500, "internal error"))
+        finally:
+            _line_leave(place, host_away)
 
-    threading.Thread(target=work, daemon=True, name=f"cloudhil-run-{job_id}").start()
     try:
-        kind, value = first.get(timeout=_LONG_FIRST_WAIT)
-    except queue.Empty:
-        return {
-            "ok": True,
-            "job": job_id,
-            **_long_view(entry),
-            "result_token": token,
-            "result_url": _abs_public(f"/api/v1/jobs/{job_id}") + f"?token={token}",
-            "hint": (
-                f"A run longer than {int(RUN_SYNC_S)} s is not waited for: the job is accepted and this answer comes "
-                "at once. GET result_url after poll_after_s seconds; while `status` is \"queued\" or \"running\", "
-                "wait the poll_after_s of that answer and read again. The final answer has the `summary` and "
-                "`result` of a short flash. The board is erased when the run is over."
-            ),
-        }
-    if kind == "refused":
+        threading.Thread(target=work, daemon=True, name=f"cloudhil-run-{job_id}").start()
+    except RuntimeError:  # no thread to be had: the place is left by the caller of this function
         with _long_lock:
             _long_jobs.pop(job_id, None)
-        raise value
-    return value
+        _api_error(503, "HOST_UNREACHABLE", "the server cannot take this flash right now", retry_after_s=30)
+    return entry, first
 
 
 def _long_job_answer(job_id: str, *, access_hash: str | None = None, key_hash: str | None = None) -> dict | None:
@@ -2964,6 +3166,31 @@ def _long_job_answer(job_id: str, *, access_hash: str | None = None, key_hash: s
     return {**out, **_long_view(entry)}
 
 
+def _admit_image(board: str, firmware, caches: bool = False) -> tuple[str, bytes]:
+    """What can be said of an image without the bench: refused here, or (file name, bytes)."""
+    spec = BOARDS.get(board)
+    if not spec:
+        raise HTTPException(400, "unknown board")
+    if not spec["flashable"] or not spec.get("runner"):
+        raise HTTPException(400, "board not flashable in this evaluation")
+    if caches and board not in CACHES_BOARDS:
+        raise HTTPException(400, "no caches option on this board")
+    qreason = store.board_quarantine_reason(board)
+    if qreason:
+        _set_aside_refusal(board)
+    data = firmware.file.read(2_000_001)
+    if not data or len(data) > 2_000_000:
+        _api_error(400, "ELF_REJECTED", "firmware 1 B .. 2 MiB")
+    name = firmware.filename or "fw.bin"
+    if not re.search(r"\.(elf|bin|hex)$", name, re.I):
+        raise HTTPException(400, "firmware must be .elf .bin or .hex")
+    runner = spec["runner"]
+    if runner in {"n6-ram", "lpc-flash"} and not name.lower().endswith(".elf"):
+        _api_error(400, "ELF_REJECTED", "this board requires an ELF")
+    assert_safe_image(board, name, data)
+    return name, data
+
+
 def _flash(
     request: Request,
     board: str,
@@ -2990,28 +3217,15 @@ def _flash(
         "voucher_fp": "",  # column kept for old rows; nothing is recorded any more
         "ip_hash_": store.ip_hash(client),
         "ip_scope": usage.ip_scope(client),
-        "via": "selftest" if selftest else ("mcp" if request.url.path == "/mcp" else "api"),
+        "via": "selftest" if selftest else (
+            "mcp" if request.url.path == "/mcp"
+            else "action" if usage.caller_kind(request.headers.get("user-agent")) == "action"
+            else "api"
+        ),
     }
-    spec = BOARDS.get(board)
-    if not spec:
-        raise HTTPException(400, "unknown board")
-    if not spec["flashable"] or not spec.get("runner"):
-        raise HTTPException(400, "board not flashable in this evaluation")
-    if caches and board not in CACHES_BOARDS:
-        raise HTTPException(400, "no caches option on this board")
-    qreason = store.board_quarantine_reason(board)
-    if qreason:
-        _set_aside_refusal(board)
-    data = firmware.file.read(2_000_001)
-    if not data or len(data) > 2_000_000:
-        _api_error(400, "ELF_REJECTED", "firmware 1 B .. 2 MiB")
-    name = firmware.filename or "fw.bin"
-    if not re.search(r"\.(elf|bin|hex)$", name, re.I):
-        raise HTTPException(400, "firmware must be .elf .bin or .hex")
+    name, data = _admit_image(board, firmware, caches)
+    spec = BOARDS[board]
     runner = spec["runner"]
-    if runner in {"n6-ram", "lpc-flash"} and not name.lower().endswith(".elf"):
-        _api_error(400, "ELF_REJECTED", "this board requires an ELF")
-    assert_safe_image(board, name, data)
     job_id = (preset or {}).get("job") or secrets.token_hex(8)
     # The reference to read this job again: nothing to create beforehand, no identity.
     # Only its fingerprint is stored. Given back in every answer that names the job.
@@ -3711,6 +3925,8 @@ def api_job(
         raise HTTPException(404, "job not found")
     log = str(row.get("detail") or "")
     result = row.get("result") if isinstance(row.get("result"), dict) else None
+    # A flash that waited in the line was built after its 202: its caller reads the build here.
+    build = (_long_jobs.get(job_id) or {}).get("build")
     # summary first: the short answer. log: the raw tool output, whole lines only.
     # detail is the same text as log, kept for clients written before `summary`.
     return {
@@ -3720,6 +3936,7 @@ def api_job(
         "status": row["status"],
         "summary": _job_summary(row["board"], row["status"], result, log),
         "result": row.get("result"),
+        **({"build": build} if build else {}),
         "log": log,
         "detail": log,
     }
