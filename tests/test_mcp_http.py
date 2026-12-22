@@ -76,6 +76,11 @@ class McpHttpTests(unittest.TestCase):
         self.assertNotIn("<div", full.text)
         proof = self.client.get("/.well-known/mcp-registry-auth")
         self.assertTrue(proof.text.startswith("v=MCPv1; k=ed25519; p="))
+        claim = appmod.REPO / "config" / "glama.json"
+        glama = self.client.get("/.well-known/glama.json")
+        self.assertEqual(glama.status_code, 200 if claim.is_file() else 404)
+        if claim.is_file():
+            self.assertTrue(glama.json()["claim"].startswith("glama_claim_"))
         key = self.client.get(f"/{appmod.INDEXNOW_KEY}.txt")
         self.assertEqual(key.text, appmod.INDEXNOW_KEY)
 

@@ -1186,6 +1186,16 @@ def well_known_mcp():
     return JSONResponse(_well_known_mcp(), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/.well-known/glama.json", include_in_schema=False)
+def glama_claim():
+    """The proof the Glama directory asks for: config/glama.json as it is on disk, 404 without it."""
+    path = REPO / "config" / "glama.json"
+    if not path.is_file():
+        raise HTTPException(404, "Not Found")
+    return PlainTextResponse(path.read_text(encoding="utf-8"), media_type="application/json",
+                             headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/.well-known/mcp-registry-auth", include_in_schema=False)
 def mcp_registry_auth():
     return PlainTextResponse(MCP_REGISTRY_AUTH + "\n", media_type="text/plain; charset=utf-8")

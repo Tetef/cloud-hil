@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cloudhil-mcp"
-version = "0.7.1"
+version = "0.7.2"
 description = "MCP stdio server for Cloudhil (https://cloudhil.tech): flash a locally built STM32/LPC firmware file on real boards. It sends the file you point to and does not compile or send C sources; the bench builds C sources through the remote MCP server or the HTTP API."
 readme = "README.md"
 license = { text = "MIT" }

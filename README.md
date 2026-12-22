@@ -80,6 +80,10 @@ Cursor / Claude Desktop:
 
 Tools: `list_boards`, `register_agent` (optional), `flash_elf` (no key needed), `get_job` (`result_token` from the flash answer), `send_feedback`. The stdio `flash_elf` takes a local file path (`elf_path`) and sends that file only: it does not compile and does not send sources. The remote MCP server (`https://cloudhil.tech/mcp`) is the one whose `flash_elf` takes an ELF (`elf_base64` or `elf_url`) or `sources` (a list of `{name, text}`) for a build on the bench.
 
+[![Cloudhil on Glama](https://glama.ai/mcp/servers/Tetef/cloud-hil/badges/score.svg)](https://glama.ai/mcp/servers/Tetef/cloud-hil)
+
+On its [Glama page](https://glama.ai/mcp/servers/Tetef/cloud-hil) you can read what each tool takes and answers before installing anything.
+
 ## API
 
 Every route, its fields and an example answer: https://cloudhil.tech/api

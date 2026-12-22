@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 NAME = "cloudhil"
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 BASE = os.environ.get("CLOUDHIL_URL", "https://cloudhil.tech").rstrip("/")
 PROTOCOLS = ("2025-03-26", "2024-11-05")
 
@@ -80,33 +80,47 @@ TOOLS = [
 ]
 
 
+# MCP over stdio is one JSON message per line. A client that frames its messages with
+# Content-Length headers instead gets its answers framed the same way.
+_framed = False
+
+
 def _out(msg: dict) -> None:
     raw = json.dumps(msg, ensure_ascii=False).encode("utf-8")
-    sys.stdout.buffer.write(f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw)
+    if _framed:
+        raw = f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw
+    else:
+        raw += b"\n"
+    sys.stdout.buffer.write(raw)
     sys.stdout.buffer.flush()
 
 
 def _read() -> dict | None:
-    header = b""
-    first = sys.stdin.buffer.readline()
-    if not first:
-        return None
-    if first.lstrip().startswith(b"{"):
-        return json.loads(first.decode("utf-8"))
-    header += first
+    global _framed
+    first = b"\n"
+    while not first.strip():
+        first = sys.stdin.buffer.readline()
+        if not first:
+            return None
+    if not first.lower().startswith(b"content-length:"):
+        _framed = False
+        return _message(first)
+    _framed = True
+    length = int(first.split(b":", 1)[1].strip())
     while True:
         line = sys.stdin.buffer.readline()
         if not line:
             return None
         if line in (b"\n", b"\r\n"):
             break
-        header += line
-    length = 0
-    for raw in header.replace(b"\r\n", b"\n").split(b"\n"):
-        if raw.lower().startswith(b"content-length:"):
-            length = int(raw.split(b":", 1)[1].strip())
-    body = sys.stdin.buffer.read(length) if length else b"{}"
-    return json.loads(body.decode("utf-8"))
+    return _message(sys.stdin.buffer.read(length))
+
+
+def _message(raw: bytes) -> dict:
+    msg = json.loads(raw.decode("utf-8"))
+    if not isinstance(msg, dict):
+        raise ValueError("one JSON-RPC object per message")
+    return msg
 
 
 def _http(method: str, path: str, *, data: bytes | None = None, headers: dict | None = None, timeout: int = 30) -> tuple[int, str]:
