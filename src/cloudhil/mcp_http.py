@@ -351,6 +351,16 @@ async def handle_rpc_async(msg: dict, request: Request) -> dict | None:
 
 
 async def _call_tool_async(name: str, args: dict, request: Request) -> dict:
+    """One tool call. A flash that is refused, whatever refuses it, says where to write to the bench."""
+    from cloudhil.app import QUESTIONS
+
+    answer = await _run_tool(name, args, request)
+    if name == "flash_elf" and answer["isError"] and QUESTIONS not in answer["content"][0]["text"]:
+        answer["content"][0]["text"] += "\n\n" + QUESTIONS
+    return answer
+
+
+async def _run_tool(name: str, args: dict, request: Request) -> dict:
     from fastapi import HTTPException
 
     from cloudhil.app import _boards_live, api_flash, api_job

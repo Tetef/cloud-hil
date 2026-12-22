@@ -71,7 +71,7 @@
           <h2>Cloudhil</h2>
           <ul>
             <li><a href="{{ pfx }}/quickstart">{% if lang == 'fr' %}Flash manuel{% else %}Manual flash{% endif %}</a></li>
-            <li><a href="https://github.com/Tetef/cloud-hil/discussions">{% if lang == 'fr' %}Questions et problèmes{% else %}Questions and problems{% endif %}</a></li>
+            {% if href_en != '/' %}<li><a href="https://github.com/Tetef/cloud-hil/discussions">{% if lang == 'fr' %}Questions et problèmes{% else %}Questions and problems{% endif %}</a></li>{% endif %}
             <li><a href="mailto:contact@cloudhil.com">{% if lang == 'fr' %}Contact{% else %}Contact{% endif %}</a></li>
             <li><a href="{{ pfx }}/privacy">{% if lang == 'fr' %}Confidentialité{% else %}Privacy{% endif %}</a></li>
             <li><a href="{{ pfx }}/terms">{% if lang == 'fr' %}Conditions{% else %}Terms{% endif %}</a></li>

@@ -23,7 +23,8 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi import Path as PathParam
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -180,6 +181,7 @@ templates.env.globals["contact"] = CONTACT_EMAIL
 # Where a caller can write to the bench. No flash asks who is calling, so nobody can be written
 # to: every answer of the bench says where to write instead. The result_token is in the same
 # answer and the space is public, hence the last sentence.
+FLASH_PATH = "/api/v1/jobs/flash"
 QUESTIONS_URL = "https://github.com/Tetef/cloud-hil/discussions"
 QUESTIONS = (
     f"A problem, a question, a board you miss: {QUESTIONS_URL} (agents can post, if their human agrees). "
@@ -416,7 +418,11 @@ class LogMiddleware(BaseHTTPMiddleware):
         except HTTPException as e:
             store.event("rate_limit", request.url.path, 429, ip)
             return JSONResponse(
-                {"code": "RATE_LIMIT", "message": "too many requests from this IP"},
+                {
+                    "code": "RATE_LIMIT",
+                    "message": "too many requests from this IP",
+                    **({"questions": QUESTIONS} if path == FLASH_PATH else {}),
+                },
                 status_code=e.status_code,
             )
         resp = await call_next(request)
@@ -2752,7 +2758,7 @@ def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_Mem
         "duration_s, erased, cause}` with `verdict` one of `pass`, `fail`, `no_mailbox`, `flash_failed`. "
         "`result` keeps the detailed fields (`mailbox`, `uart`, `erased`, `timings`…). A failed flash answers "
         "502 with `detail.code`, `detail.message`, `detail.job`, `detail.result_url`, `detail.cause` and `detail.summary`. "
-        "`questions` (in `detail` on a refusal) says where to write to the bench."
+        "`questions` (in `detail`, or beside it when `detail` is a sentence or a list) says where to write to the bench."
     ),
     responses={
         200: {
@@ -3811,6 +3817,20 @@ def internal_contact_totals(request: Request, since: int = 0):
     return store.contact_totals(since, now)
 
 
+@app.get("/internal/feedback", include_in_schema=False)
+def internal_feedback(request: Request):
+    """The notes left through send_feedback or the form, newest first, for the operator.
+
+    Loopback callers only. The text and its date; an e-mail address written in a note is masked."""
+    _loopback_only(request)
+    return {
+        "notes": [
+            {"ts": n["ts"], "kind": n["kind"], "note": re.sub(r"[^\s@<>]+@[^\s@<>]+", "[address]", n["note"] or "")}
+            for n in store.waitlist_list(500)
+        ]
+    }
+
+
 _origin_lists: tuple[float, dict] | None = None
 
 
@@ -4115,7 +4135,27 @@ async def _not_found_page(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 404 and exc.detail == "Not Found" and _wants_page(request):
         lang = "fr" if request.url.path.startswith("/fr/") else "en"
         return _render(request, "notfound.html", _page_i18n(lang, ""), status_code=404, redirect=False)
-    return await http_exception_handler(request, exc)
+    return await _say_where_to_write(request, await http_exception_handler(request, exc))
+
+
+@app.exception_handler(RequestValidationError)
+async def _bad_request(request: Request, exc: RequestValidationError):
+    return await _say_where_to_write(request, await request_validation_exception_handler(request, exc))
+
+
+async def _say_where_to_write(request: Request, response: Response) -> Response:
+    """A refused flash whose `detail` is a sentence or a list keeps that shape: `questions` goes
+    beside it. A detailed refusal already carries it (see api_flash)."""
+    if request.url.path != FLASH_PATH:
+        return response
+    try:
+        body = json.loads(response.body)
+    except (AttributeError, ValueError):
+        return response
+    if not isinstance(body, dict) or (isinstance(body.get("detail"), dict) and body["detail"].get("questions")):
+        return response
+    headers = {k: v for k, v in response.headers.items() if k not in ("content-length", "content-type")}
+    return JSONResponse({**body, "questions": QUESTIONS}, status_code=response.status_code, headers=headers)
 
 
 @app.get("/privacy", response_class=HTMLResponse)
