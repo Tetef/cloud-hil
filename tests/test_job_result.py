@@ -98,7 +98,7 @@ def test_old_jobs_get_a_summary_too():
         good = appmod.api_job("00000000000000ab", authorization="Bearer test")
     assert bad["status"] == "error" and bad["summary"]["ok"] is False and "unreachable" in bad["summary"]["cause"]
     assert bad["detail"] == bad["log"] == "pi unreachable"
-    assert set(good) == {"id", "ts", "board", "status", "summary", "result", "log", "detail"}
+    assert set(good) == {"id", "ts", "board", "status", "summary", "result", "log", "detail", "questions"}
     assert good["summary"]["verdict"] == "pass" and good["result"]["mailbox"]["ok"] is True
 
 

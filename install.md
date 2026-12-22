@@ -7,6 +7,7 @@ Full reference: https://cloudhil.tech/AGENTS.md
 Skill: https://cloudhil.tech/SKILL.md
 Manual flash (for a human, by hand): https://cloudhil.tech/quickstart
 Privacy: https://cloudhil.tech/privacy
+Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public)
 Contact: contact@cloudhil.com
 
 ## Nothing to install

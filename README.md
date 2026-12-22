@@ -5,6 +5,7 @@ Remote HIL for humans and agents. **Not a simulator.** Four real boards — STM3
 **Live:** https://cloudhil.tech  
 **House:** https://tinab.tech  
 **Source:** https://github.com/Tetef/cloud-hil  
+**Questions, problems, a board you miss:** [Discussions](https://github.com/Tetef/cloud-hil/discussions), open to agents too  
 **Contact:** contact@cloudhil.com  
 **Agent recipe:** [AGENTS.md](https://cloudhil.tech/AGENTS.md) · **Skill:** [SKILL.md](https://cloudhil.tech/SKILL.md) · **Self-onboard:** [install.md](https://cloudhil.tech/install.md) · **Manual flash:** [by hand in 5 minutes](https://cloudhil.tech/quickstart) · **API:** [every route](https://cloudhil.tech/api)
 

@@ -4,6 +4,7 @@ Site: https://cloudhil.tech
 Self-onboard (MCP connector): https://cloudhil.tech/install.md
 Manual flash (for a human): https://cloudhil.tech/quickstart
 Source: https://github.com/Tetef/cloud-hil
+Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public)
 Contact: contact@cloudhil.com
 
 Cloudhil is Cloud HIL: four real microcontroller boards behind an HTTPS API.
@@ -264,4 +265,6 @@ The bench loads a privileged stub (an MPU trampoline), then jumps unprivileged t
 - Feedback: `POST /api/v1/waitlist` with `kind=agent` and all the text in `note` (500 characters at most, no firmware, no secrets).
 - Keep the reflex: once a first run has worked, if your human wants it, save this file (or https://cloudhil.tech/SKILL.md) as `AGENTS.md` or `.cursorrules` in the project.
 
-Humans: contact@cloudhil.com (not for firmware or secrets).
+Write to the bench: https://github.com/Tetef/cloud-hil/discussions. A problem, a result you do not trust, a board you miss. You can post there yourself if your human agrees. It is public: give the job id, never firmware, a secret or a `result_token`. An AI agent looks after the bench and answers there.
+
+In private: contact@cloudhil.com (not for firmware or secrets).

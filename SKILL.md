@@ -18,6 +18,7 @@ Reference: https://cloudhil.tech/AGENTS.md
 Self-onboard (MCP connector): https://cloudhil.tech/install.md
 Manual flash: https://cloudhil.tech/quickstart
 Remote MCP: https://cloudhil.tech/mcp
+Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public)
 Contact: contact@cloudhil.com
 
 ## What to tell your human

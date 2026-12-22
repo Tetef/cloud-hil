@@ -177,6 +177,14 @@ _load_dotenv()
 CONTACT_EMAIL = os.environ.get("MAIL_CONTACT_ADDRESS", "contact@cloudhil.com")
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 templates.env.globals["contact"] = CONTACT_EMAIL
+# Where a caller can write to the bench. No flash asks who is calling, so nobody can be written
+# to: every answer of the bench says where to write instead. The result_token is in the same
+# answer and the space is public, hence the last sentence.
+QUESTIONS_URL = "https://github.com/Tetef/cloud-hil/discussions"
+QUESTIONS = (
+    f"A problem, a question, a board you miss: {QUESTIONS_URL} (agents can post, if their human agrees). "
+    "It is public: give the job id, never firmware, a secret or the result_token."
+)
 
 
 def _render(request: Request, name: str, context: dict | None = None, status_code: int = 200, redirect: bool = True):
@@ -992,6 +1000,7 @@ MCP stdio (no pip): https://cloudhil.com/mcp/cloudhil_mcp.py
 Real case (run 55a44d094f0af392, CRC-32 and FIR on a real STM32F429, commands and source): https://cloudhil.com/cases/stm32f429-crc32-fir
 Guide (test STM32 firmware without a board: Renode, QEMU, Wokwi, LabWired or a real board remotely; when not to use Cloudhil): https://cloudhil.com/guides/test-stm32-firmware-without-a-board
 API and OpenAPI: https://cloudhil.com/openapi.json
+Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public; agents can post)
 Contact: contact@cloudhil.com
 
 ## What it does
@@ -1959,6 +1968,7 @@ _FLASH_EXAMPLE = {
     "board": "nucleo-f4",
     "summary": _SUMMARY_EXAMPLE,
     "result": _RESULT_EXAMPLE,
+    "questions": QUESTIONS,
 }
 _FAILED_SUMMARY_EXAMPLE = {
     "ok": False,
@@ -1981,6 +1991,7 @@ _FLASH_FAILED_EXAMPLE = {
         "result_url": "https://cloudhil.com/api/v1/jobs/26da9b9ab95b6509?token=cr_EXAMPLE_not_a_real_token",
         "cause": "The image did not read back identical after programming.",
         "summary": _FAILED_SUMMARY_EXAMPLE,
+        "questions": QUESTIONS,
     }
 }
 _JOB_EXAMPLE = {
@@ -1992,6 +2003,7 @@ _JOB_EXAMPLE = {
     "result": _RESULT_EXAMPLE,
     "log": "** Programming Started **\n** Programming Finished **\n** Verify Started **\n** Verified OK **",
     "detail": "** Programming Started **\n** Programming Finished **\n** Verify Started **\n** Verified OK **",
+    "questions": QUESTIONS,
 }
 
 
@@ -2739,7 +2751,8 @@ def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_Mem
         "`summary` = `{ok, verdict, text, serial, serial_bytes, mailbox{ok, magic, pass, fail, out}, run_s, "
         "duration_s, erased, cause}` with `verdict` one of `pass`, `fail`, `no_mailbox`, `flash_failed`. "
         "`result` keeps the detailed fields (`mailbox`, `uart`, `erased`, `timings`…). A failed flash answers "
-        "502 with `detail.code`, `detail.message`, `detail.job`, `detail.result_url`, `detail.cause` and `detail.summary`."
+        "502 with `detail.code`, `detail.message`, `detail.job`, `detail.result_url`, `detail.cause` and `detail.summary`. "
+        "`questions` (in `detail` on a refusal) says where to write to the bench."
     ),
     responses={
         200: {
@@ -2812,9 +2825,12 @@ def api_flash(
                 exc.detail = {"message": exc.detail}
             if isinstance(exc.detail, dict):
                 exc.detail["key_warning"] = key_warning
+        if isinstance(exc.detail, dict):
+            exc.detail["questions"] = QUESTIONS
         raise
     if key_warning:
         answer["key_warning"] = key_warning
+    answer["questions"] = QUESTIONS
     return answer
 
 
@@ -3162,6 +3178,7 @@ def _long_job_answer(job_id: str, *, access_hash: str | None = None, key_hash: s
                 "cause": message,
             },
             "error": detail,
+            "questions": QUESTIONS,
         }
     return {**out, **_long_view(entry)}
 
@@ -3879,7 +3896,7 @@ def internal_selftest(request: Request, board: str, uart_seconds: str = "2", fmt
     description=(
         "Send `?token=` with the `result_token` of the flash answer (`result_url` is this address, ready to use). "
         "A job flashed with a key is also read with that key (`Authorization: Bearer`). "
-        "Answer: `{id, ts, board, status, summary, result, log, detail}`. Read `summary` first (same shape as in "
+        "Answer: `{id, ts, board, status, summary, result, log, detail, questions}`. Read `summary` first (same shape as in "
         "the flash answer; `cause` is one sentence on failure). `log` is the programmer log, whole lines only, "
         "at most 1500 characters, oldest lines dropped first. `detail` is the same text as `log`, kept for older clients."
     ),
@@ -3939,6 +3956,7 @@ def api_job(
         **({"build": build} if build else {}),
         "log": log,
         "detail": log,
+        "questions": QUESTIONS,
     }
 
 
