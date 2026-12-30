@@ -11,7 +11,7 @@
 {% macro n(v) %}{{ "{:,}".format(v).replace(",", " " if fr else ",") }}{% endmacro %}
 {% macro x(a, b) %}{% set v = "%.1f" % (a / b) %}{{ v.replace(".", ",") if fr else v }}{% endmacro %}
 {% if fr %}
-{% set h1 = "Calcul flottant trop lent sur STM32 : le FPU ne sert peut-être pas" %}
+{% set h1 = "Calcul flottant trop lent sur STM32 : le FPU ne sert peut-être pas" %}
 {% set faq = [
   ["Comment savoir si mon firmware utilise le FPU ?", "Cherchez les fonctions de calcul logiciel dans le fichier ELF : arm-none-eabi-nm firmware.elf | grep __aeabi_f. Si __aeabi_fmul ou __aeabi_fadd apparaît, des multiplications ou des additions en float passent par du logiciel. Leurs équivalents en double commencent par __aeabi_d."],
   ["Quelles options donner à GCC ?", "-mcpu avec le cœur de la puce, puis -mfloat-abi=hard -mfpu=auto. Avec -mfpu=auto, GCC choisit le FPU qui correspond à -mcpu. Tous les fichiers et toutes les bibliothèques du projet doivent être compilés avec la même option -mfloat-abi."],
