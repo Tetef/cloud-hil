@@ -43,7 +43,7 @@ def test_every_route_of_the_schema_is_on_the_page(client):
         assert anchor in ids, anchor
     # the flash route first, with its fields and an example answer
     assert ids[0] == "post-api-v1-jobs-flash"
-    for field in ("board", "firmware", "source", "optimize", "uart_seconds", "session", "caches", "authorization"):
+    for field in ("board", "firmware", "source", "optimize", "fpu", "uart_seconds", "session", "caches", "authorization"):
         assert f"<td><code>{field}</code></td>" in html, field
     assert "Example answer 200" in html and "&#34;verdict&#34;: &#34;pass&#34;" in html
     assert "No account and no key" in html and "/openapi.json" in html

@@ -68,9 +68,11 @@ def ip_scope(ip: str | None) -> str:
 # kept in the request log, never the header. The first pattern found wins: an assistant that
 # fetches a page for its user writes "Mozilla/5.0 (compatible; Claude-User/1.0)", and a crawler
 # also starts with Mozilla. A robot that passes itself off as a browser counts as a browser.
-CALLER_KINDS = ("browser", "agent", "script", "robot", "action", "other")
+# "installed" is our own MCP program run on the caller's machine (mcp/cloudhil_mcp.py).
+CALLER_KINDS = ("browser", "agent", "installed", "script", "robot", "action", "other")
 _CALLER_PATTERNS = (
     ("action", re.compile(r"cloudhil-action", re.I)),
+    ("installed", re.compile(r"^cloudhil-mcp/", re.I)),
     ("agent", re.compile(
         r"claude-user|claude-code|claude/|claudeai|chatgpt-user|openai-mcp|codex|perplexity-user|mistralai-user"
         r"|cursor|copilot|gemini-cli|opencode|aider|cline|windsurf|\bmcp\b|modelcontextprotocol", re.I)),
@@ -349,6 +351,29 @@ def would_count(address: str | None, excl: dict) -> bool:
     return why_excluded(row, excl) is None
 
 
+# An agent that runs in a cloud sandbox may leave by a new address at each request: twenty flashes
+# in half an hour would be fifteen users. A flash without a key that follows another one from the
+# same network keeps the fingerprint of the first. Two strangers of one network flashing within
+# that time count as one: the count errs on the low side. The networks stay in memory, never stored.
+SAME_CALLER_S = 2 * 3600
+_networks: dict[str, tuple[float, str]] = {}
+
+
+def caller_fingerprint(address: str | None, now: float, excl: dict) -> str:
+    """Fingerprint to write for a flash without a key. An excluded address keeps its own."""
+    own = fingerprint(address)
+    if ip_scope(address) != "public" or not would_count(address, excl):
+        return own
+    addr = ipaddress.ip_address(str(address).strip().strip("[]"))
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    net = str(ipaddress.ip_network(f"{addr}/{16 if addr.version == 4 else 48}", strict=False))
+    for old in [n for n, (last, _) in _networks.items() if now - last > SAME_CALLER_S]:
+        del _networks[old]
+    first = _networks.get(net, (now, own))[1]
+    _networks[net] = (now, first)
+    return first
+
+
 def keys_seen_at_excluded_places(rows: list[dict], excl: dict) -> set[str]:
     """Keys that flashed at least once from an excluded address or network.
 
@@ -482,21 +507,28 @@ def totals(conn: sqlite3.Connection, since: int, now: int, excl: dict) -> dict:
     }
 
 
-def bench_figures(conn: sqlite3.Connection, now: int) -> dict:
-    """What the bench has done, for the home page: every caller included, our own tests too.
+def bench_figures(conn: sqlite3.Connection, now: int, excl: dict) -> dict:
+    """What the bench has done for others than us, for the home page (same rule as the weekly count).
 
     `runs`: firmware that ran on a board and came back with a result, since `since`.
     `ok_share`: of the firmware that reached a board in the last 30 days, the part that did
     (None under 50 flashes: a share of a handful says nothing).
+    Flashes older than flash_log carry no address: ours cannot be told from the others there, so
+    they are left out. No figure at all when a list of our own addresses cannot be read: the
+    numbers would hold our tests without saying so.
     """
-    runs, since = conn.execute(
-        "SELECT COUNT(*), MIN(ts) FROM (SELECT id, ts FROM jobs WHERE status='ok' UNION ALL "
-        "SELECT job, ts FROM flash_log WHERE ok=1 AND job NOT IN (SELECT id FROM jobs WHERE status='ok'))"
-    ).fetchone()
-    sent, ok = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(ok), 0) FROM flash_log WHERE ts>=?", (now - 30 * 86400,)
-    ).fetchone()
-    return {"runs": int(runs), "since": since, "ok_share": (ok / sent) if sent >= 50 else None}
+    if excl.get("unreadable"):
+        return {"runs": None, "since": None, "ok_share": None}
+    rows = [r for r in flash_rows(conn, 0, now + 1) if r["source"] == "flash_log"]
+    ours = keys_seen_at_excluded_places(rows, excl)
+    rows = [r for r in rows if not why_excluded(r, excl) and r["key"] not in ours]
+    good = [r["ts"] for r in rows if r["ok"]]
+    recent = [r["ok"] for r in rows if r["ts"] >= now - 30 * 86400]
+    return {
+        "runs": len(good),
+        "since": min(good, default=None),
+        "ok_share": sum(recent) / len(recent) if len(recent) >= 50 else None,
+    }
 
 
 # What an outside address did on the way to a flash. The request log (table events, kind

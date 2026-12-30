@@ -7,7 +7,7 @@
     "url": "https://github.com/Tetef/cloud-hil",
     "source": "github"
   },
-  "version": "0.8.4",
+  "version": "0.8.5",
   "remotes": [
     {
       "type": "streamable-http",
@@ -18,7 +18,7 @@
     {
       "registryType": "pypi",
       "identifier": "cloudhil-mcp",
-      "version": "0.7.0",
+      "version": "0.7.2",
       "transport": {
         "type": "stdio"
       },

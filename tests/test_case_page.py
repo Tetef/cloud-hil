@@ -96,3 +96,26 @@ def test_guide_page_both_languages():
         assert f"https://cloudhil.com/fr{GUIDE_NO_BOARD}" in sitemap
         assert GUIDE_NO_BOARD in client.get("/llms.txt").text
         assert "Allow: /guides/" in client.get("/robots.txt").text
+
+
+def test_guide_for_claude_code_both_languages():
+    store.init()
+    guide, source = "/guides/test-firmware-with-claude-code", "/static/cases/crc-zlib/crc.c"
+    with TestClient(app, base_url="https://cloudhil.com") as client:
+        for pre, lang in (("", "en"), ("/fr", "fr")):
+            r = client.get(pre + guide)
+            assert r.status_code == 200, pre
+            for said in ("0a03ff76043391c8", "0x5d1c4ee3 cycles=15375", "0x5d1c4ee3 cycles=258061", source,
+                         "1c3ad79b9c9a41ea", "0xf528115a cycles=14347", "0x5d1c4ee3 cycles=225292",
+                         "Test it on a real board on cloudhil.tech."):
+                assert said in r.text, (pre, said)
+            types = {n["@type"]: n for n in _ld(r.text)}
+            assert types["TechArticle"]["inLanguage"] == lang and len(types["FAQPage"]["mainEntity"]) == 5
+            assert "@@" not in r.text and "voucher" not in r.text.lower()
+            for page in ("/", GUIDE_NO_BOARD):
+                assert pre + guide in client.get(pre + page).text, (pre, page)
+            assert f"https://cloudhil.com{pre}{guide}" in client.get("/sitemap.xml").text
+        assert guide in client.get("/llms.txt").text
+        # the figures of the page are those of this source: same buffer, same expected value
+        code = client.get(source).text
+        assert "0x5d1c4ee3u" in code and "i*31+7" in code

@@ -24,7 +24,7 @@
     <div class="code"><div class="bar"><i></i><span>nucleo-f4</span><button type="button" data-copy data-label="{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}" data-done="{% if lang == 'fr' %}Copié ✓{% else %}Copied ✓{% endif %}">{% if lang == 'fr' %}Copier{% else %}Copy{% endif %}</button></div>
     <pre>curl -fsSL -o hello.c https://cloudhil.com/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.com/hello/src/f4.ld
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 \
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto \
   -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c</pre></div>
     <p>{% if lang == 'fr' %}N’envoyez pas <code>n6-nn/nn.elf</code>. Les autres cartes sont dans <a href="/AGENTS.md">AGENTS.md</a>.{% else %}Do not upload <code>n6-nn/nn.elf</code>. Other boards are in <a href="/AGENTS.md">AGENTS.md</a>.{% endif %}</p>
     <p>{% if lang == 'fr' %}Pas de compilateur ? Compiler chez vous reste préférable : c’est plus rapide, vous choisissez les options, les bibliothèques, le script d’édition de liens et le démarrage, et vos sources restent sur votre machine. Sans compilateur, envoyez les sources C : le banc les compile et flashe le résultat.{% else %}No compiler? Compiling on your machine is better: it is faster, you choose the flags, the libraries, the linker script and the startup, and your sources stay on your machine. With no compiler, send the C sources: the bench builds them and flashes the result.{% endif %}</p>

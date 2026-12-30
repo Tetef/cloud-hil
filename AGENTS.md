@@ -54,7 +54,7 @@ The same `hello.c` runs on the four boards. The board is chosen by `-DMAILBOX=` 
 ```sh
 curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.tech/hello/src/f4.ld
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
 curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2
 ```
 
@@ -68,10 +68,12 @@ Fields of the POST (multipart):
 The compile lines of the other boards. Their linker scripts, `h7.ld`, `lpc.ld` and `n6.ld`, are at the same address as `f4.ld`:
 
 ```sh
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m7  -T h7.ld  -DMAILBOX=0x2001FF00 -o h7.elf  hello.c
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m33 -T lpc.ld -DMAILBOX=0x2003FF00 -o lpc.elf hello.c
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=auto -T h7.ld  -DMAILBOX=0x2001FF00 -o h7.elf  hello.c
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m33 -mfloat-abi=hard -mfpu=auto -T lpc.ld -DMAILBOX=0x2003FF00 -o lpc.elf hello.c
 arm-none-eabi-gcc -mcpu=cortex-m55 -mthumb -mfloat-abi=hard -mfpu=auto -O2 -ffreestanding -nostdlib -T n6.ld -o n6.elf hello.c
 ```
+
+Keep `-mfloat-abi=hard -mfpu=auto`: without them the compiler computes floating point in software. Measured on the boards, 1000 `float` multiply-adds at `-O2`: 11,013 cycles with the FPU and 92,430 without on `nucleo-f4`, 26,111 and 209,108 on `disco-h7`, 10,031 and 154,084 on `lpc55569-evk`.
 
 The hello writes the mailbox (`out` 1 2 3 4, `pass` 1, `fail` 0, magic NNOK) and prints two lines on the serial port. A good answer has `summary.verdict` `pass`.
 
@@ -89,9 +91,11 @@ curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=nucleo-f4 -F s
 For several files, repeat the field: `-F source=@main.c -F source=@util.h`. Do not send `firmware` and `source` together.
 
 - Files: `.c`, `.h`, `.s`, `.S`, at most 16 files and 256 KiB in all. Names use letters, digits, `_`, `.` and `-`, and do not start with `cloudhil`.
-- `optimize`: `Os` (default; `O2` on `nucleo-n6`), `O0`, `O1`, `O2`, `O3` or `Og`. No other compiler option can be chosen.
+- `optimize`: `Os` (default; `O2` on `nucleo-n6`), `O0`, `O1`, `O2`, `O3` or `Og`.
+- `fpu`: `hard` (default) builds for the board's FPU, `soft` computes floating point in software, 8 to 15 times slower for `float`. On `lpc55569-evk` the FPU is off at start: the default is `soft` unless your `Reset_Handler` turns it on, as the hello does (`CPACR`, `0xE000ED88`). The answer says which one in `build.fpu`. The FPU of `nucleo-f4` and `lpc55569-evk` only knows `float`: `double` stays in software there.
+- No other compiler option can be chosen.
 - Your sources bring their own vector table and `Reset_Handler`, like the hello. The bench adds the board's linker script, `-DMAILBOX=<the board's mailbox>`, `-lm -lc -lgcc` and weak newlib stubs (https://cloudhil.tech/hello/src/stubs.c). There is no heap: `malloc` returns NULL.
-- The answer carries `build`: `{where, command, log, seconds, elf_bytes, note}`, with the exact compiler line and the compiler warnings.
+- The answer carries `build`: `{where, command, fpu, log, seconds, elf_bytes, note}`, with the exact compiler line and the compiler warnings.
 - `nucleo-f4`, `disco-h7` and `lpc55569-evk` start from flash and the linker script has no initialised-data section. A build with initialised writable variables (`.data`) is refused with an explanation. Make them `const`, set them in code, or compile locally with your own linker script. Some library calls bring such data (for example `sqrtf`, through `errno`).
 
 ## Read the result
@@ -151,7 +155,7 @@ Four words and the serial text are all a job returns. Put a measured value in `o
 Remote server (Streamable HTTP): `https://cloudhil.tech/mcp`. Setup for each client: https://cloudhil.tech/install.md.
 
 - Tools: `list_boards`, `flash_elf`, `get_job`, `send_feedback`. All work with no account, no key, no OAuth.
-- `flash_elf` takes `board`, then `elf_base64` or `elf_url` (https; never a file path), or `sources` (a list of `{name, text}`, with optional `optimize`) for a build on the bench. It also takes `uart_seconds`, and `caches` for `disco-h7`.
+- `flash_elf` takes `board`, then `elf_base64` or `elf_url` (https; never a file path), or `sources` (a list of `{name, text}`, with optional `optimize` and `fpu`) for a build on the bench. It also takes `uart_seconds`, and `caches` for `disco-h7`.
 - It answers with the result plus `result_token` and `result_url`. With `uart_seconds` above 20 it answers `running`: call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
 - Connecting (OAuth) is optional. It lifts the cap of 30 flashes per hour per address and lets `get_job` read the jobs of that account without a token.
 - A stdio server (Python 3, no pip) is at https://cloudhil.tech/mcp/cloudhil_mcp.py. Its `flash_elf` takes a local file path (`elf_path`). It does not compile and does not send sources: for a build on the bench use the remote server or the HTTP API.
@@ -256,7 +260,7 @@ The bench loads a privileged stub (an MPU trampoline), then jumps unprivileged t
 - LPC PFR, CMPA, CFPA (`0x9DE00` and above), IAP (`0x1FF…`), MMIO to FLASH or BSEC.
 - GDB, SWD tunnel, SSH, a shell on the bench host. The probe is never exposed.
 - Secrets in firmware or in feedback notes.
-- Compiler options other than `optimize`. A run longer than 10 minutes.
+- Compiler options other than `optimize` and `fpu`. A run longer than 10 minutes.
 
 ### Optional
 

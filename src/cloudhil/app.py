@@ -5,6 +5,7 @@ import hmac
 import io
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
@@ -768,6 +769,8 @@ def _ensure_hello_elfs() -> None:
                 "-nostdlib",
                 "-Os",
                 "-mcpu=cortex-m7",
+                "-mfloat-abi=hard",
+                "-mfpu=auto",
                 "-T",
                 str(src / "h7.ld"),
                 "-DMAILBOX=0x2001FF00",
@@ -783,6 +786,8 @@ def _ensure_hello_elfs() -> None:
                 "-nostdlib",
                 "-Os",
                 "-mcpu=cortex-m4",
+                "-mfloat-abi=hard",
+                "-mfpu=auto",
                 "-T",
                 str(src / "f4.ld"),
                 "-DMAILBOX=0x2002FF00",
@@ -798,6 +803,8 @@ def _ensure_hello_elfs() -> None:
                 "-nostdlib",
                 "-Os",
                 "-mcpu=cortex-m33",
+                "-mfloat-abi=hard",
+                "-mfpu=auto",
                 "-T",
                 str(src / "lpc.ld"),
                 "-DMAILBOX=0x2003FF00",
@@ -836,6 +843,20 @@ def _ensure_hello_elfs() -> None:
                 tmp.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+class _NoTokenInLog(logging.Filter):
+    """The access log keeps the path of a request, never the result token written after it."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                re.sub(r"(token=)[^&\s\"]+", r"\1...", a, flags=re.I) if isinstance(a, str) else a for a in record.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_NoTokenInLog())
 
 
 @app.on_event("startup")
@@ -1005,6 +1026,7 @@ Remote MCP: https://cloudhil.com/mcp
 MCP stdio (no pip): https://cloudhil.com/mcp/cloudhil_mcp.py
 Real case (run 55a44d094f0af392, CRC-32 and FIR on a real STM32F429, commands and source): https://cloudhil.com/cases/stm32f429-crc32-fir
 Guide (test STM32 firmware without a board: Renode, QEMU, Wokwi, LabWired or a real board remotely; when not to use Cloudhil): https://cloudhil.com/guides/test-stm32-firmware-without-a-board
+Guide (let Claude Code test STM32 firmware on a real board: one sentence, a real run with its source and measured cycles): https://cloudhil.com/guides/test-firmware-with-claude-code
 API and OpenAPI: https://cloudhil.com/openapi.json
 Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public; agents can post)
 Contact: contact@cloudhil.com
@@ -1057,7 +1079,7 @@ The firmware writes it, the bench reads it after the run.
 - IAP to 0x1FF..., MMIO to FLASH/BSEC.
 - GDB, SWD tunnel, SSH, a shell on the bench host. The probe is never exposed.
 - Secrets in firmware or in feedback.
-- Compiler options other than `optimize`.
+- Compiler options other than `optimize` and `fpu`.
 
 ## MCP
 Remote server: https://cloudhil.com/mcp
@@ -1294,6 +1316,8 @@ def sitemap_xml():
         "/fr/cases/stm32f429-crc32-fir",
         "/guides/test-stm32-firmware-without-a-board",
         "/fr/guides/test-stm32-firmware-without-a-board",
+        "/guides/test-firmware-with-claude-code",
+        "/fr/guides/test-firmware-with-claude-code",
         "/api/v1/status",
     ]
     body = [
@@ -2595,6 +2619,11 @@ BUILD_NOTE = (
     "Built on the bench host with the fixed command above. Compiling locally is the better way when you can: "
     "it is faster, and you choose the flags, the libraries and the linker script."
 )
+BUILD_SOFT_NOTE = (
+    "Floating point runs in software in this build, about ten times slower than the FPU: this chip starts with its FPU "
+    "off and your sources do not turn it on. Put these lines first in Reset_Handler, as in the hello, and send again: "
+    "*(volatile uint32_t *)0xE000ED88u |= 0xFu << 20; __asm volatile(\"dsb\\n isb\"); "
+)
 _LOCAL_BUILD_HINT = "Compile locally with arm-none-eabi-gcc and send the ELF as `firmware` (recipe: /AGENTS.md)."
 
 
@@ -2610,7 +2639,22 @@ def _runner_line(args: list[str]) -> list[str]:
     return [*PI_SSH, "--", " ".join(shlex.quote(x) for x in [PI_PYOCD, PI_RUNNER, *args])]
 
 
-def _pi_build(build_id: str, board: str, opt: str, files: dict[str, bytes]) -> dict:
+def _fpu_mode(board: str, fpu: str, files: dict[str, bytes]) -> str:
+    """hard or soft. By default the FPU is used: agents that sent an FFT or a filter reported software floating
+    point as the speed of the chip (trial of 2026-12-30). On nucleo-f4 and disco-h7 the bench turns the FPU on
+    before the firmware starts; nucleo-n6 was always built for it; lpc55569-evk starts with it off, and a build
+    for the FPU would stop at its first float if the sources do not turn it on."""
+    asked = (fpu or "").strip().lower()
+    if asked in ("hard", "soft"):
+        return asked
+    if asked:
+        _api_error(400, "SOURCE_REJECTED", "fpu is hard or soft")
+    if board == "lpc55569-evk" and not re.search(rb"CPACR|E000ED88", b"\n".join(files.values()), re.I):
+        return "soft"
+    return "hard"
+
+
+def _pi_build(build_id: str, board: str, opt: str, files: dict[str, bytes], fpu: str = "hard") -> dict:
     """One SSH: the sources and the board's linker script as a tar on stdin, the runner's JSON back."""
     script = (REPO / "hello" / BUILD_LD[board]).read_bytes()
     buf = io.BytesIO()
@@ -2623,7 +2667,7 @@ def _pi_build(build_id: str, board: str, opt: str, files: dict[str, bytes]) -> d
             tar.addfile(info, io.BytesIO(data))
     try:
         r = subprocess.run(
-            _runner_line(["build", "--id", build_id, "--board", board, f"--opt={opt}"]),
+            _runner_line(["build", "--id", build_id, "--board", board, f"--opt={opt}", f"--fpu={fpu}"]),
             input=buf.getvalue(),
             capture_output=True,
             timeout=75,
@@ -2667,8 +2711,8 @@ def _read_sources(uploads) -> dict[str, bytes]:
     return files
 
 
-def _build_plan(board: str, uploads, optimize: str) -> tuple[str, dict[str, bytes]]:
-    """What a build needs, checked without the bench: (optimisation flag, sources)."""
+def _build_plan(board: str, uploads, optimize: str, fpu: str = "") -> tuple[str, dict[str, bytes], str, bool]:
+    """What a build needs, checked without the bench: (optimisation flag, sources, hard or soft, chosen by us)."""
     spec = BOARDS.get(board)
     if not spec or board not in BUILD_LD:
         raise HTTPException(400, "unknown board")
@@ -2682,12 +2726,15 @@ def _build_plan(board: str, uploads, optimize: str) -> tuple[str, dict[str, byte
     if opt not in BUILD_OPT:
         _api_error(400, "SOURCE_REJECTED", "optimize is one of " + " ".join(o[1:] for o in BUILD_OPT))
     files = _read_sources(uploads)
+    mode = _fpu_mode(board, fpu, files)
     if store.board_quarantine_reason(board):
         _set_aside_refusal(board)
-    return opt, files
+    return opt, files, mode, not (fpu or "").strip()
 
 
-def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_MemUpload, dict]:
+def _build_on_bench(
+    board: str, opt: str, files: dict[str, bytes], fpu: str = "hard", by_default: bool = True
+) -> tuple[_MemUpload, dict]:
     """Compile the sources on the bench host. Returns the ELF as an upload and what to tell about the build."""
     if not _flash_lock.acquire(timeout=_FLASH_LOCK_WAIT):
         _api_error(429, "BOARD_BUSY", "flash bench busy", cause=_failure_cause("busy", None))
@@ -2699,7 +2746,7 @@ def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_Mem
         except HTTPException:
             _runner_sync_forget()
             _api_error(503, "BUILD_UNAVAILABLE", "the bench host cannot build right now", hint=_LOCAL_BUILD_HINT)
-        got = _pi_build(secrets.token_hex(8), board, opt, files)
+        got = _pi_build(secrets.token_hex(8), board, opt, files, fpu)
     finally:
         _flash_lock.release()
     ok = bool(got.get("ok")) and bool(got.get("elf_base64"))
@@ -2707,6 +2754,7 @@ def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_Mem
     build = {
         "where": "bench host",
         "command": got.get("command"),
+        "fpu": fpu,
         "log": got.get("log") or "",
         "seconds": got.get("seconds"),
     }
@@ -2734,7 +2782,7 @@ def _build_on_bench(board: str, opt: str, files: dict[str, bytes]) -> tuple[_Mem
     except (ValueError, TypeError):
         _api_error(503, "BUILD_UNAVAILABLE", "the bench host gave no usable ELF", hint=_LOCAL_BUILD_HINT)
     build["elf_bytes"] = len(elf)
-    build["note"] = BUILD_NOTE
+    build["note"] = (BUILD_SOFT_NOTE if fpu == "soft" and by_default else "") + BUILD_NOTE
     return _MemUpload("build.elf", elf), build
 
 
@@ -2802,6 +2850,13 @@ def api_flash(
         str,
         Form(description="With `source` only: Os (default; O2 on nucleo-n6), O0, O1, O2, O3 or Og."),
     ] = "",
+    fpu: Annotated[
+        str,
+        Form(
+            description="With `source` only: `hard` (default) builds for the board's FPU, `soft` computes floating point in software. "
+            "On lpc55569-evk the default is `soft` when your sources do not turn the FPU on (CPACR). `build.fpu` says which one ran."
+        ),
+    ] = "",
     voucher: Annotated[str, Form()] = "",  # ignored and left out of the schema; old clients may still send it
     uart_seconds: Annotated[
         str,
@@ -2831,7 +2886,7 @@ def api_flash(
     key_hash, key_warning = _flash_key(authorization, session)
     try:
         answer = _api_flash_run(
-            request, board, firmware, source, optimize, uart_seconds, session, caches, response, key_hash
+            request, board, firmware, source, optimize, fpu, uart_seconds, session, caches, response, key_hash
         )
     except HTTPException as exc:
         if key_warning:
@@ -2856,6 +2911,7 @@ def _api_flash_run(
     firmware: UploadFile | None,
     source: list[UploadFile],
     optimize: str,
+    fpu: str,
     uart_seconds: str,
     session: str,
     caches: str,
@@ -2893,7 +2949,7 @@ def _api_flash_run(
             "no firmware",
             hint="Send the image as `firmware` (.elf .bin .hex), or C files as `source` to have them built on the bench host.",
         )
-    plan = _build_plan(board, sources, optimize) if sources else None
+    plan = _build_plan(board, sources, optimize, fpu) if sources else None
     return _accepted(
         _flash_or_start(request, board, firmware, uart_seconds, session, key_hash=key_hash, plan=plan, caches=caches_on),
         response,
@@ -2980,7 +3036,7 @@ def _flash_or_start(
     session: str,
     *,
     key_hash: str | None,
-    plan: tuple[str, dict[str, bytes]] | None = None,
+    plan: tuple[str, dict[str, bytes], str, bool] | None = None,
     caches: bool = False,
 ) -> dict:
     """Take a place in the line, then the bench. A run of up to RUN_SYNC_S whose turn comes soon:
@@ -3081,7 +3137,7 @@ def _start_job(
     session: str,
     *,
     key_hash: str | None,
-    plan: tuple[str, dict[str, bytes]] | None,
+    plan: tuple[str, dict[str, bytes], str, bool] | None,
     build: dict | None,
     caches: bool,
     place: dict,
@@ -3245,6 +3301,7 @@ def _flash(
     t_start = time.monotonic()
     # Who flashed, for the weekly count of real users: fingerprints only.
     client = _client_ip(request)
+    kind = usage.caller_kind(request.headers.get("user-agent"))
     who = {
         "key_hash": key_hash,
         "voucher_fp": "",  # column kept for old rows; nothing is recorded any more
@@ -3252,10 +3309,12 @@ def _flash(
         "ip_scope": usage.ip_scope(client),
         "via": "selftest" if selftest else (
             "mcp" if request.url.path == "/mcp"
-            else "action" if usage.caller_kind(request.headers.get("user-agent")) == "action"
+            else kind if kind in ("action", "installed")
             else "api"
         ),
     }
+    if not key_hash and who["via"] in ("api", "installed"):
+        who["ip_hash_"] = usage.caller_fingerprint(client, time.time(), usage.load_exclusions())
     name, data = _admit_image(board, firmware, caches)
     spec = BOARDS[board]
     runner = spec["runner"]
@@ -4368,6 +4427,22 @@ def guide_no_board_fr(request: Request):
 
 
 templates.env.globals["guide_no_board"] = GUIDE_NO_BOARD
+
+
+GUIDE_CLAUDE_CODE = "/guides/test-firmware-with-claude-code"
+
+
+@app.get(GUIDE_CLAUDE_CODE, response_class=HTMLResponse)
+def guide_claude_code(request: Request):
+    return _html_page(request, "guide_claude_code.html", "en", GUIDE_CLAUDE_CODE)
+
+
+@app.get("/fr" + GUIDE_CLAUDE_CODE, response_class=HTMLResponse)
+def guide_claude_code_fr(request: Request):
+    return _html_page(request, "guide_claude_code.html", "fr", GUIDE_CLAUDE_CODE)
+
+
+templates.env.globals["guide_claude_code"] = GUIDE_CLAUDE_CODE
 
 _openapi_default = app.openapi
 

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% set fr = lang == 'fr' %}
+{% set p = '/fr' if fr else '' %}
+{% if fr %}
+{% set h1 = "Faire tester un firmware STM32 par Claude Code, sur une vraie carte" %}
+{% set faq = [
+  ["Claude Code peut-il programmer une carte STM32 qui n'est pas branchée chez moi ?", "Oui. Claude Code compile le firmware sur votre machine, puis envoie le fichier ELF au banc de Cloudhil par une requête HTTPS. Une vraie NUCLEO-F429ZI, STM32H735G-DK, NUCLEO-N657X0-Q ou LPCXpresso55S69 l'exécute, et il lit le résultat : sortie série, valeurs écrites par le programme, verdict."],
+  ["Faut-il un compte, une clé ou un connecteur ?", "Non. Une phrase suffit : Claude Code lit le mode d'emploi à l'adresse cloudhil.tech/AGENTS.md et envoie le fichier avec curl. Il lui faut un compilateur (arm-none-eabi-gcc) sur votre machine ; sans compilateur, le banc sait compiler un fichier C, mais compiler chez vous reste mieux."],
+  ["Combien de temps prend un essai ?", "L'essai de cette page a pris 9,6 secondes entre l'envoi et le résultat, dont 3 secondes d'exécution. Un essai peut durer jusqu'à 10 minutes. Si le banc est hors ligne, la réponse le dit et rien n'est programmé : il suffit de renvoyer plus tard."],
+  ["Le code envoyé reste-t-il sur la carte ?", "Non. La carte est effacée après chaque essai, par confidentialité."],
+  ["Est-ce que cela remplace un débogueur ?", "Non. Il n'y a ni point d'arrêt ni accès à la sonde. Claude Code apprend ce que le programme écrit lui-même, sur le port série ou en mémoire. Pour une mise au point longue ou un signal à injecter, il faut la carte sur le bureau."]
+] %}
+{% else %}
+{% set h1 = "Let Claude Code test STM32 firmware on a real board" %}
+{% set faq = [
+  ["Can Claude Code flash an STM32 board that is not plugged into my computer?", "Yes. Claude Code compiles the firmware on your machine, then sends the ELF file to the Cloudhil bench in one HTTPS request. A real NUCLEO-F429ZI, STM32H735G-DK, NUCLEO-N657X0-Q or LPCXpresso55S69 runs it, and Claude Code reads the result: serial output, values written by the program, verdict."],
+  ["Do I need an account, a key or a connector?", "No. One sentence is enough: Claude Code reads the instructions at cloudhil.tech/AGENTS.md and sends the file with curl. It needs a compiler (arm-none-eabi-gcc) on your machine; without one the bench can compile a C file, but compiling at home is better."],
+  ["How long does a run take?", "The run on this page took 9.6 seconds from upload to result, 3 of them on the board. A run can last up to 10 minutes. If the bench is offline the answer says so and nothing is programmed: send it again later."],
+  ["Does the code stay on the board?", "No. The board is erased after each run, for privacy."],
+  ["Does it replace a debugger?", "No. There are no breakpoints and no access to the probe. Claude Code learns what the program itself reports, on the serial port or in memory. For a long bring-up or a signal to inject, you need the board on your desk."]
+] %}
+{% endif %}
+{% block title %}{% if fr %}Tester un firmware STM32 avec Claude Code sur une vraie carte — Cloudhil{% else %}Test STM32 firmware with Claude Code on a real board — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if fr %}Une phrase à donner à Claude Code pour qu'il compile, programme une vraie carte STM32 et lise le résultat. Exemple réel : l'unité CRC du STM32F429, 16,8 fois plus rapide que le logiciel, mesurée sur la carte.{% else %}One sentence that makes Claude Code compile, flash a real STM32 board and read the result. Real example: the CRC unit of the STM32F429, 16.8 times faster than software, measured on the board.{% endif %}{% endblock %}
+{% block ogtitle %}{{ h1 }}{% endblock %}
+{% block ogdesc %}{% if fr %}Une phrase, une vraie carte, le résultat en dix secondes. Exemple réel avec code et mesures.{% else %}One sentence, a real board, the result in ten seconds. A real example with code and measurements.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">{% if fr %}Guide · essai du 30 décembre 2026{% else %}Guide · run of 30 December 2026{% endif %}</p>
+    <h1>{{ h1 }}</h1>
+    <p class="lead">{% if fr %}Claude Code écrit volontiers un firmware et annonce qu'il devrait marcher. Pour qu'il le vérifie, il lui faut une carte. En voici une qu'il peut utiliser seul, sans rien brancher chez vous.{% else %}Claude Code will happily write firmware and tell you it should work. To check it, it needs a board. Here is one it can use on its own, with nothing to plug in at your place.{% endif %}</p>
+    <div class="code">
+      <div class="bar"><i></i><i></i><i></i><span>{% if fr %}à donner à Claude Code{% else %}for Claude Code{% endif %}</span>
+        <button type="button" data-copy data-label="{% if fr %}Copier{% else %}Copy{% endif %}" data-done="{% if fr %}Copié ✓{% else %}Copied ✓{% endif %}">{% if fr %}Copier{% else %}Copy{% endif %}</button>
+      </div>
+      <pre>Use the CRC unit of the STM32F429 to compute the CRC-32 of a 4 KiB buffer, make it match zlib's crc32, and tell me how many cycles it saves over a table-free software version. Test it on a real board on cloudhil.tech.</pre>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="wrap prose">
+    <h2>{% if fr %}Ce qui se passe{% else %}What happens{% endif %}</h2>
+    <ol>
+      <li>{% if fr %}Claude Code lit <a href="/AGENTS.md">le mode d'emploi du banc</a> : adresses, port série, ce qu'il faut écrire pour rendre un verdict.{% else %}Claude Code reads <a href="/AGENTS.md">the instructions of the bench</a>: addresses, serial port, what to write to return a verdict.{% endif %}</li>
+      <li>{% if fr %}Il écrit le firmware et le compile sur votre machine.{% else %}It writes the firmware and compiles it on your machine.{% endif %}</li>
+      <li>{% if fr %}Il envoie le fichier ELF. Le banc le programme sur une vraie NUCLEO-F429ZI, le laisse tourner, puis efface la carte, par confidentialité.{% else %}It sends the ELF file. The bench flashes it on a real NUCLEO-F429ZI, lets it run, then erases the board, for privacy.{% endif %}</li>
+      <li>{% if fr %}Il lit la réponse et vous rend compte, ou corrige et recommence.{% else %}It reads the answer and reports to you, or fixes the code and tries again.{% endif %}</li>
+    </ol>
+    <p>{% if fr %}L'envoi tient en une commande, que vous pouvez aussi taper vous-même :{% else %}Sending takes one command, which you can also type yourself:{% endif %}</p>
+    <pre>curl -m 200 https://cloudhil.com/api/v1/jobs/flash \
+  -F board=nucleo-f4 -F firmware=@crc.elf -F uart_seconds=3</pre>
+
+    <h2>{% if fr %}L'essai réel : ce que la carte a répondu{% else %}The real run: what the board answered{% endif %}</h2>
+    <p>{% if fr %}Nous avons donné cette phrase à une session Claude Code (modèle Sonnet). La difficulté est connue : l'unité CRC du F429 ne calcule pas le même CRC-32 que zlib. Elle prend les bits dans l'autre sens et n'inverse pas le résultat. Claude Code l'a écrit ainsi :{% else %}We gave that sentence to a Claude Code session (Sonnet model). The catch is well known: the CRC unit of the F429 does not compute the same CRC-32 as zlib. It takes the bits the other way round and does not invert the result. Claude Code wrote it like this:{% endif %}</p>
+    <pre>CRC-&gt;CR = 1;                                   // {% if fr %}repart de 0xFFFFFFFF{% else %}start from 0xFFFFFFFF{% endif %}
+
+for (i = 0; i &lt; n / 4; i++) CRC-&gt;DR = rbit(w[i]);
+return rbit(CRC-&gt;DR) ^ 0xFFFFFFFF;             // {% if fr %}le CRC-32 de zlib{% else %}zlib's CRC-32{% endif %}</pre>
+    <p>{% if fr %}Réponse de la carte, essai <code>0a03ff76043391c8</code>, 9,6 secondes entre l'envoi et le résultat :{% else %}The board's answer, run <code>0a03ff76043391c8</code>, 9.6 seconds from upload to result:{% endif %}</p>
+    <pre>crc start
+hw crc=0x5d1c4ee3 cycles=15375
+sw crc=0x5d1c4ee3 cycles=258061</pre>
+    {% set L = ["Unité CRC de la puce","Logiciel, sans table"] if fr else ["CRC unit of the chip","Software, no table"] %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}4 Kio, 16 MHz, -Os{% else %}4 KiB, 16 MHz, -Os{% endif %}</th><th>{{ L[0] }}</th><th>{{ L[1] }}</th></tr></thead>
+      <tbody>
+        <tr><td><strong>CRC-32</strong></td><td data-l="{{ L[0] }}">0x5d1c4ee3</td><td data-l="{{ L[1] }}">0x5d1c4ee3</td></tr>
+        <tr><td><strong>{% if fr %}Cycles mesurés{% else %}Measured cycles{% endif %}</strong></td><td data-l="{{ L[0] }}">{% if fr %}15 375{% else %}15,375{% endif %}</td><td data-l="{{ L[1] }}">{% if fr %}258 061{% else %}258,061{% endif %}</td></tr>
+      </tbody>
+    </table>
+    <p>{% if fr %}Les deux valeurs sont celles de zlib. L'unité de la puce va 16,8 fois plus vite et fait gagner 242 686 cycles, comptés par le timer TIM2. D'autres options de compilation donneraient d'autres chiffres.{% else %}Both values are zlib's. The unit in the chip is 16.8 times faster and saves 242,686 cycles, counted by the TIM2 timer. Other compiler options would give other figures.{% endif %}</p>
+
+    <h2>{% if fr %}À quoi ressemble un échec{% else %}What a failure looks like{% endif %}</h2>
+    <p>{% if fr %}Pour le montrer, nous avons relancé le même firmware en retirant exprès l'inversion des bits, l'oubli classique avec cette unité. Il compile sans erreur. La carte, elle, le refuse, essai <code>1c3ad79b9c9a41ea</code> :{% else %}To show it, we ran the same firmware again with the bit reversal removed on purpose, the classic slip with this unit. It compiles without an error. The board turns it down, run <code>1c3ad79b9c9a41ea</code>:{% endif %}</p>
+    <pre>hw crc=0xf528115a cycles=14347
+sw crc=0x5d1c4ee3 cycles=225292
+
+"verdict": "fail"
+"cause": "The firmware ran and reported 1 failed check(s) in its mailbox."</pre>
+    <p>{% if fr %}Avec cette réponse, Claude Code sait ce qui est faux et de combien : il corrige et renvoie.{% else %}With that answer Claude Code knows what is wrong and by how much: it fixes the code and sends it again.{% endif %}</p>
+
+    <h2>{% if fr %}Ce que nous n'attendions pas{% else %}What we did not expect{% endif %}</h2>
+    <p>{% if fr %}Regardez la deuxième ligne : 225 292 cycles, contre 258 061 au premier essai. Nous n'avions pourtant pas touché à la version logicielle, et le compilateur a produit pour elle les mêmes instructions. Mais le code placé avant elle étant plus court, sa boucle a glissé de 10 octets, de l'adresse <code>0x08000156</code> à <code>0x0800014c</code>, un multiple de 4. Elle prend un cycle de moins par tour, sur 32 768 tours : 13 % d'écart sans changer une ligne.{% else %}Look at the second line: 225,292 cycles, against 258,061 in the first run. Yet we had not touched the software version, and the compiler produced the same instructions for it. The code placed before it got shorter, so its loop moved by 10 bytes, from address <code>0x08000156</code> to <code>0x0800014c</code>, a multiple of 4. It takes one cycle less at each turn, over 32,768 turns: a 13% difference without changing a line.{% endif %}</p>
+    <h2>{% if fr %}Ce que la carte prouve, et ce qu'elle ne prouve pas{% else %}What the board proves, and what it does not{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}<strong>La durée.</strong> Les cycles dépendent du bus, de la mémoire flash et même de l'adresse du code, comme on vient de le voir : ils se mesurent, ils ne se devinent pas.{% else %}<strong>The duration.</strong> Cycles depend on the bus, the flash memory and even the address of the code, as just seen: they are measured, not guessed.{% endif %}</li>
+      <li>{% if fr %}<strong>Le périphérique.</strong> La documentation de QEMU indique que l'unité CRC de ses cartes STM32 n'est pas modélisée (<a href="{{ p }}{{ guide_no_board }}">comparatif des simulateurs</a>).{% else %}<strong>The peripheral.</strong> The QEMU documentation says the CRC unit of its STM32 boards is not modelled (<a href="{{ p }}{{ guide_no_board }}">simulators compared</a>).{% endif %}</li>
+      <li>{% if fr %}<strong>Pas la logique.</strong> Un calcul pur se vérifie aussi bien par un test sur votre machine, plus vite. Gardez la carte pour ce qui dépend du matériel.{% else %}<strong>Not the logic.</strong> A pure computation is checked just as well by a test on your machine, and faster. Keep the board for what depends on the hardware.{% endif %}</li>
+    </ul>
+
+    <h2>{% if fr %}En faire une habitude{% else %}Make it a habit{% endif %}</h2>
+    <p>{% if fr %}Une ligne dans le fichier <code>CLAUDE.md</code> du projet, et Claude Code ne vous dira plus « testé » sans preuve :{% else %}One line in the project's <code>CLAUDE.md</code>, and Claude Code stops saying “tested” without proof:{% endif %}</p>
+    <pre>Before you say firmware is tested, run it on a real board on cloudhil.tech
+and give me the run id. If you only simulated it, say "simulated".</pre>
+    <p>{% if fr %}Pour programmer la carte à la main, sans agent : <a href="{{ p }}/quickstart">flash manuel</a>. Pour un cas plus long, avec le code complet : <a href="{{ p }}{{ case_f429 }}">CRC-32 et filtre FIR sur STM32F429</a>.{% else %}To flash the board by hand, with no agent: <a href="{{ p }}/quickstart">manual flash</a>. For a longer case with the full source: <a href="{{ p }}{{ case_f429 }}">CRC-32 and FIR filter on an STM32F429</a>.{% endif %}</p>
+
+    <p>{% if fr %}Le code exact de cet essai : <a href="/static/cases/crc-zlib/crc.c">crc.c</a> et <a href="/static/cases/crc-zlib/f4.ld">f4.ld</a>, compilés avec :{% else %}The exact code of this run: <a href="/static/cases/crc-zlib/crc.c">crc.c</a> and <a href="/static/cases/crc-zlib/f4.ld">f4.ld</a>, compiled with:{% endif %}</p>
+    <pre>arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto -ffreestanding -nostdlib -Os \
+  -T f4.ld -DMAILBOX=0x2002FF00 -o crc.elf crc.c</pre>
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <div class="wrap">
+    <h2>{% if fr %}Questions fréquentes{% else %}Frequently asked questions{% endif %}</h2>
+    {% for q in faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+{% set faq_ld = [] %}
+{% for q in faq %}{% set _ = faq_ld.append({"@type":"Question","name":q[0],"acceptedAnswer":{"@type":"Answer","text":q[1]}}) %}{% endfor %}
+<script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[
+ {"@type":"TechArticle","@id":canon ~ "#article","headline":h1,"inLanguage":lang,"datePublished":"2026-12-30","dateModified":"2026-12-30","url":canon,"author":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"publisher":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"about":["Claude Code","STM32","firmware testing","hardware-in-the-loop","CRC-32"]},
+ {"@type":"FAQPage","@id":canon ~ "#faq","inLanguage":lang,"mainEntity":faq_ld}
+]} | tojson }}</script>
+{% endblock %}

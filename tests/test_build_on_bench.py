@@ -374,9 +374,54 @@ def test_a_build_that_never_ends_is_killed_and_leaves_nothing_behind(monkeypatch
     monkeypatch.setattr(pi_runner, "sandbox_command", lambda workdir, toolchain, inner: ["/bin/sh", "-c", "sleep 30 & sleep 30"])
     monkeypatch.setattr(pi_runner, "BUILD_SECONDS", 1)
     started = time.monotonic()
-    answer = pi_runner.cmd_build(argparse.Namespace(id="0123456789abcdef", board="nucleo-f4", opt="-Os"))
+    answer = pi_runner.cmd_build(argparse.Namespace(id="0123456789abcdef", board="nucleo-f4", opt="-Os", fpu="hard"))
     assert time.monotonic() - started < 10
     assert answer["ok"] is False and answer["stage"] == "compile"
     assert answer["error"] == "the build took more than 1 s"
     assert "elf_base64" not in answer
     assert not Path("/tmp/cloudhil-build-0123456789abcdef").exists()
+
+
+# --- the FPU -------------------------------------------------------------------------
+
+def test_a_build_uses_the_fpu_unless_it_would_stop_the_board():
+    """An FFT sent as sources was built in software and reported as the speed of the chip (2026-12-30)."""
+    for board in BOARDS:
+        hard, soft = (pi_runner.build_command(board, "-O2", ["main.c"], fpu=mode) for mode in ("hard", "soft"))
+        assert "-mfloat-abi=hard" in hard and "-mfpu=auto" in hard and pi_runner.build_command(board, "-O2", ["main.c"]) == hard
+        assert "-mfloat-abi=soft" in soft and "-mfpu=auto" not in soft
+    with pytest.raises(ValueError):
+        pi_runner.build_command("nucleo-f4", "-O2", ["main.c"], fpu="hard -fplugin=x")
+    plain = {"main.c": b"int main(void){return 0;}"}
+    hello = {"hello.c": (HELLO / "hello.c").read_bytes()}
+    for board in BOARDS:
+        assert appmod._fpu_mode(board, "", hello) == "hard" and appmod._fpu_mode(board, "SOFT", hello) == "soft"
+        # this one starts with its FPU off: a build for it would stop at the first float
+        assert appmod._fpu_mode(board, "", plain) == ("soft" if board == "lpc55569-evk" else "hard")
+        assert appmod._fpu_mode(board, "hard", plain) == "hard"
+    assert appmod._fpu_mode("lpc55569-evk", "", {"main.c": b"SCB->CPACR |= 0xFu << 20;"}) == "hard"
+
+
+def test_the_answer_says_which_floating_point_ran(client):
+    answer = {"ok": True, "elf_base64": base64.b64encode(b"\x7fELF").decode(), "command": "arm-none-eabi-gcc", "seconds": 0.1}
+    with patch("cloudhil.app._pi_build", return_value=answer) as build, patch("cloudhil.app._pi_reachable", return_value=True), \
+            patch("cloudhil.app._ensure_pi_runner"):
+        one = {"main.c": b"int main(void){return 0;}"}
+        _elf, told = appmod._build_on_bench("lpc55569-evk", "-Os", one, "soft", True)
+        assert told["fpu"] == "soft" and "0xE000ED88" in told["note"]
+        _elf, told = appmod._build_on_bench("lpc55569-evk", "-Os", one, "soft", False)      # the caller chose it
+        assert told["fpu"] == "soft" and "0xE000ED88" not in told["note"]
+        _elf, told = appmod._build_on_bench("nucleo-f4", "-Os", one, "hard", True)
+        assert told["fpu"] == "hard" and build.call_args.args[-1] == "hard"
+    r = _post(client, [("source", ("main.c", b"x", "text/plain"))], {"fpu": "-mfpu=x"})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "SOURCE_REJECTED"
+
+
+@pytest.mark.skipif(not GCC, reason="no arm-none-eabi-gcc on this machine")
+@pytest.mark.parametrize("board", sorted(BOARDS))
+def test_float_code_links_for_the_fpu_on_the_four_boards(board):
+    main = b"#include <math.h>\n" + (HELLO / "hello.c").read_bytes().replace(
+        b"int main(void) {", b"int main(void) {\n    volatile float x = 2.0f; x = x * 3.0f + sinf(x); volatile double d = 2.0; d = d * 3.0;", 1)
+    rc, elf, log = _local_build(board, {"main.c": main}, "-O2")
+    assert rc == 0 and elf, log
+    assert b"__aeabi_fmul" not in elf

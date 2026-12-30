@@ -28,7 +28,7 @@ By hand, without an agent. No account, no key. Compile on your machine, the bett
 ```bash
 curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.tech/hello/src/f4.ld
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 \
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto \
   -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
 curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash \
   -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2

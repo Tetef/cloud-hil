@@ -754,8 +754,10 @@ BUILD_BOARDS = {
     "nucleo-f4": ["-mcpu=cortex-m4", "-mthumb", "-DMAILBOX=0x2002FF00"],
     "disco-h7": ["-mcpu=cortex-m7", "-mthumb", "-DMAILBOX=0x2001FF00"],
     "lpc55569-evk": ["-mcpu=cortex-m33", "-mthumb", "-DMAILBOX=0x2003FF00"],
-    "nucleo-n6": ["-mcpu=cortex-m55", "-mthumb", "-mfloat-abi=hard", "-mfpu=auto", "-DMAILBOX=0x341C0000"],
+    "nucleo-n6": ["-mcpu=cortex-m55", "-mthumb", "-DMAILBOX=0x341C0000"],
 }
+# The four chips have an FPU. The service says which one a build uses (see _fpu_mode in app.py).
+BUILD_FPU = {"hard": ["-mfloat-abi=hard", "-mfpu=auto"], "soft": ["-mfloat-abi=soft"]}
 # These boards start from flash, and the hello's linker script has no initialised-data
 # section: a variable with a non-zero initial value would sit in RAM with nothing to copy
 # its value there. nucleo-n6 is loaded into RAM whole, so its data arrives with the image.
@@ -779,12 +781,14 @@ def initialised_data_bytes(elf: bytes) -> int:
     return total
 
 
-def build_command(board: str, opt: str, sources: list[str]) -> list[str]:
+def build_command(board: str, opt: str, sources: list[str], fpu: str = "hard") -> list[str]:
     """The compiler line for a board. Nothing in it comes from the caller but file names and -O."""
     if board not in BUILD_BOARDS:
         raise ValueError("unknown board")
     if opt not in BUILD_OPT:
         raise ValueError("unknown optimisation level")
+    if fpu not in BUILD_FPU:
+        raise ValueError("unknown floating point mode")
     for name in sources:
         if not SOURCE_NAME_RE.match(name):
             raise ValueError("bad file name")
@@ -795,6 +799,7 @@ def build_command(board: str, opt: str, sources: list[str]) -> list[str]:
     return [
         "arm-none-eabi-gcc",
         *BUILD_BOARDS[board],
+        *BUILD_FPU[fpu],
         "-ffreestanding",
         "-nostdlib",
         opt,
@@ -815,13 +820,13 @@ def build_command(board: str, opt: str, sources: list[str]) -> list[str]:
     ]
 
 
-def build_steps(board: str, opt: str, sources: list[str]) -> list[list[str]]:
+def build_steps(board: str, opt: str, sources: list[str], fpu: str = "hard") -> list[list[str]]:
     """Every command of a build, in order: the stubs library when its source is there, then the compiler line."""
-    main = build_command(board, opt, sources)
+    main = build_command(board, opt, sources, fpu)
     steps: list[list[str]] = []
     if STUBS_SOURCE in sources:
         steps.append(
-            ["arm-none-eabi-gcc", *BUILD_BOARDS[board], "-ffreestanding", "-Os", "-c", STUBS_SOURCE, "-o", "cloudhil_stubs.o"]
+            ["arm-none-eabi-gcc", *BUILD_BOARDS[board], *BUILD_FPU[fpu], "-ffreestanding", "-Os", "-c", STUBS_SOURCE, "-o", "cloudhil_stubs.o"]
         )
         steps.append(["arm-none-eabi-ar", "rcs", "libcloudhil_stubs.a", "cloudhil_stubs.o"])
     steps.append(main)
@@ -986,7 +991,7 @@ def cmd_build(args: argparse.Namespace) -> dict:
         return {"ok": False, "error": "no sandbox on the bench host", "stage": "sandbox"}
     try:
         files = _read_sources(sys.stdin.buffer)
-        steps = build_steps(args.board, args.opt, [n for n in files if n != LINKER_SCRIPT])
+        steps = build_steps(args.board, args.opt, [n for n in files if n != LINKER_SCRIPT], args.fpu)
         command = steps[-1]
     except (ValueError, OSError, EOFError) as exc:
         return {"ok": False, "error": str(exc)[:200], "stage": "input"}
@@ -1082,6 +1087,7 @@ def main() -> None:
     bd.add_argument("--id", required=True)
     bd.add_argument("--board", required=True)
     bd.add_argument("--opt", default="-Os")
+    bd.add_argument("--fpu", default="hard")
     args = p.parse_args()
     try:
         if args.cmd == "info":

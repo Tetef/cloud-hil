@@ -106,6 +106,11 @@ TOOLS = [
                     "type": "string",
                     "description": "With sources only: Os (default; O2 on nucleo-n6), O0, O1, O2, O3 or Og",
                 },
+                "fpu": {
+                    "type": "string",
+                    "enum": ["hard", "soft"],
+                    "description": "With sources only: `hard` (default) builds for the board's FPU, `soft` computes floating point in software. On lpc55569-evk the default is `soft` when your sources do not turn the FPU on (CPACR). The answer says which one in build.fpu.",
+                },
                 "uart_seconds": {
                     "type": "number",
                     "description": "Seconds the firmware runs on the board, 0..600 (default 20; 2 is enough for a hello; above 20 the answer comes at once and the result is read with get_job)",
@@ -437,6 +442,7 @@ async def _run_tool(name: str, args: dict, request: Request) -> dict:
             firmware=upload,
             source=sources,
             optimize=str(args.get("optimize") or ""),
+            fpu=str(args.get("fpu") or ""),
             uart_seconds=f"{uart_s:.2f}",
             session="",
             caches=str(args.get("caches") or ""),

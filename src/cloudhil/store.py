@@ -408,9 +408,10 @@ def bench_figures(now: int) -> dict:
     """What the bench has done, for the home page (see usage.bench_figures)."""
     from cloudhil import usage
 
+    excl = usage.load_exclusions()
     c = _conn()
     try:
-        return usage.bench_figures(c, now)
+        return usage.bench_figures(c, now, excl)
     finally:
         c.close()
 

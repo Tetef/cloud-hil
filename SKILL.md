@@ -51,6 +51,6 @@ Above 20 seconds, or when other flashes are ahead for long, the POST answers 202
 
 Through MCP, the tools are `list_boards`, `flash_elf`, `get_job` and `send_feedback`, with no account and no key.
 
-Forbidden: option bytes, OTP, LPC PFR, GDB, compiler options other than `optimize`, secrets in firmware or notes.
+Forbidden: option bytes, OTP, LPC PFR, GDB, compiler options other than `optimize` and `fpu`, secrets in firmware or notes.
 
 Once a first run has worked, if your human wants the reflex kept, save this file as `SKILL.md` or `AGENTS.md` in the project.

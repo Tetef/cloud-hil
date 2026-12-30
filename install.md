@@ -21,7 +21,7 @@ Compile locally if `arm-none-eabi-gcc` is on this machine (faster, your own flag
 ```sh
 curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
 curl -fsSL -o f4.ld https://cloudhil.tech/hello/src/f4.ld
-arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
+arm-none-eabi-gcc -mthumb -ffreestanding -nostdlib -Os -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto -T f4.ld -DMAILBOX=0x2002FF00 -o f4.elf hello.c
 curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=nucleo-f4 -F firmware=@f4.elf -F uart_seconds=2
 ```
 
@@ -51,7 +51,7 @@ Not needed for the first flash. Set it up only if your human wants Cloudhil as a
 - Transport: Streamable HTTP
 - Tools: `list_boards`, `flash_elf`, `get_job`, `send_feedback`. All work with no account, no key, no OAuth.
 - Connecting (OAuth 2.1 PKCE) is optional: it lifts the cap of 30 flashes per hour per address and lets `get_job` read the jobs of that account without a token.
-- `flash_elf` takes `board`, then `elf_base64` or an https `elf_url` (never a file path), or `sources` (a list of `{name, text}`, optional `optimize`) for a build on the bench. A run above 20 seconds answers `running`: call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
+- `flash_elf` takes `board`, then `elf_base64` or an https `elf_url` (never a file path), or `sources` (a list of `{name, text}`, optional `optimize` and `fpu`) for a build on the bench. A run above 20 seconds answers `running`: call `get_job` with `job_id` and `result_token` until `status` is `ok` or `error`.
 - Stdio package: PyPI `cloudhil-mcp`, or `https://cloudhil.tech/mcp/cloudhil_mcp.py`. Official MCP registry name `io.github.Tetef/cloudhil` (stdio). Prefer the remote URL when the client supports HTTP.
 
 ### Before configuring

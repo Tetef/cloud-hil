@@ -215,7 +215,7 @@ def test_with_the_bench_host_away_the_line_is_not_used(client, bench, monkeypatc
 def test_sources_wait_for_their_turn_and_the_build_is_told(client, bench, monkeypatch):
     built = []
 
-    def build(board, opt, files):
+    def build(board, opt, files, fpu, by_default):
         built.append((board, opt, sorted(files), list(bench.order)))
         if b"broken" in files["main.c"]:
             raise HTTPException(400, {"code": "BUILD_FAILED", "message": "main.c:1", "build": {"log": "main.c:1: error"}})

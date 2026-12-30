@@ -80,6 +80,7 @@
       <li>{% if fr %}Quand le résultat dépend du matériel (durée, timer, horloge, FPU) : envoyez le même fichier ELF sur la vraie carte.{% else %}When the result depends on hardware (duration, timer, clock, FPU): send the same ELF file to the real board.{% endif %}</li>
       <li>{% if fr %}Dans le compte rendu : écrivez « simulé » ou « testé sur matériel, essai n° … ». Ne mélangez pas les deux.{% else %}In the report: write “simulated” or “tested on hardware, run id …”. Do not mix the two.{% endif %}</li>
     </ol>
+    {% if guide_claude_code %}<p>{% if fr %}Pour confier tout cela à un agent : <a href="/fr{{ guide_claude_code }}">faire tester un firmware par Claude Code sur une vraie carte</a>.{% else %}To hand all of this to an agent: <a href="{{ guide_claude_code }}">let Claude Code test firmware on a real board</a>.{% endif %}</p>{% endif %}
   </div>
 </section>
 
