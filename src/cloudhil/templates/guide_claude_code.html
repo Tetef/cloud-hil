@@ -96,7 +96,7 @@ and give me the run id. If you only simulated it, say "simulated".</pre>
     <p>{% if fr %}Pour programmer la carte à la main, sans agent : <a href="{{ p }}/quickstart">flash manuel</a>. Pour un cas plus long, avec le code complet : <a href="{{ p }}{{ case_f429 }}">CRC-32 et filtre FIR sur STM32F429</a>.{% else %}To flash the board by hand, with no agent: <a href="{{ p }}/quickstart">manual flash</a>. For a longer case with the full source: <a href="{{ p }}{{ case_f429 }}">CRC-32 and FIR filter on an STM32F429</a>.{% endif %}</p>
 
     <p>{% if fr %}Le code exact de cet essai : <a href="/static/cases/crc-zlib/crc.c">crc.c</a> et <a href="/static/cases/crc-zlib/f4.ld">f4.ld</a>, compilés avec :{% else %}The exact code of this run: <a href="/static/cases/crc-zlib/crc.c">crc.c</a> and <a href="/static/cases/crc-zlib/f4.ld">f4.ld</a>, compiled with:{% endif %}</p>
-    <pre>arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto -ffreestanding -nostdlib -Os \
+    <pre>arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -ffreestanding -nostdlib -Os \
   -T f4.ld -DMAILBOX=0x2002FF00 -o crc.elf crc.c</pre>
   </div>
 </section>

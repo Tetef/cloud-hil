@@ -1044,6 +1044,7 @@ MCP stdio (no pip): https://cloudhil.com/mcp/cloudhil_mcp.py
 Real case (run 55a44d094f0af392, CRC-32 and FIR on a real STM32F429, commands and source): https://cloudhil.com/cases/stm32f429-crc32-fir
 Guide (test STM32 firmware without a board: Renode, QEMU, Wokwi, LabWired or a real board remotely; when not to use Cloudhil): https://cloudhil.com/guides/test-stm32-firmware-without-a-board
 Guide (let Claude Code test STM32 firmware on a real board: one sentence, a real run with its source and measured cycles): https://cloudhil.com/guides/test-firmware-with-claude-code
+Guide (floating point too slow on STM32 and Cortex-M: the FPU compiler option, double constants, cycles measured on four boards): https://cloudhil.com/guides/stm32-fpu-slow-floating-point
 API and OpenAPI: https://cloudhil.com/openapi.json
 Questions, problems, a board you miss: https://github.com/Tetef/cloud-hil/discussions (public; agents can post)
 Contact: contact@cloudhil.com
@@ -1335,6 +1336,8 @@ def sitemap_xml():
         "/fr/guides/test-stm32-firmware-without-a-board",
         "/guides/test-firmware-with-claude-code",
         "/fr/guides/test-firmware-with-claude-code",
+        "/guides/stm32-fpu-slow-floating-point",
+        "/fr/guides/stm32-fpu-slow-floating-point",
         "/api/v1/status",
     ]
     body = [
@@ -4490,6 +4493,22 @@ def guide_claude_code_fr(request: Request):
 
 
 templates.env.globals["guide_claude_code"] = GUIDE_CLAUDE_CODE
+
+
+GUIDE_FPU = "/guides/stm32-fpu-slow-floating-point"
+
+
+@app.get(GUIDE_FPU, response_class=HTMLResponse)
+def guide_fpu(request: Request):
+    return _html_page(request, "guide_fpu.html", "en", GUIDE_FPU)
+
+
+@app.get("/fr" + GUIDE_FPU, response_class=HTMLResponse)
+def guide_fpu_fr(request: Request):
+    return _html_page(request, "guide_fpu.html", "fr", GUIDE_FPU)
+
+
+templates.env.globals["guide_fpu"] = GUIDE_FPU
 
 _openapi_default = app.openapi
 

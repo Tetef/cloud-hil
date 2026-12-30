@@ -119,3 +119,21 @@ def test_guide_for_claude_code_both_languages():
         # the figures of the page are those of this source: same buffer, same expected value
         code = client.get(source).text
         assert "0x5d1c4ee3u" in code and "i*31+7" in code
+
+
+def test_guide_on_the_fpu_both_languages():
+    store.init()
+    guide = "/guides/stm32-fpu-slow-floating-point"
+    with TestClient(app, base_url="https://cloudhil.com") as client:
+        for pre, lang, figure in (("", "en", "189,766"), ("/fr", "fr", "189 766")):
+            r = client.get(pre + guide)
+            assert r.status_code == 200, pre
+            for said in (figure, "-mfloat-abi=hard -mfpu=auto", "-Wdouble-promotion", "0xE000ED88", "/static/cases/fpu/fpu.c"):
+                assert said in r.text, (pre, said)
+            assert "× 0" not in r.text and "voucher" not in r.text.lower()
+            types = {n["@type"]: n for n in _ld(r.text)}
+            assert types["TechArticle"]["inLanguage"] == lang and len(types["FAQPage"]["mainEntity"]) == 5
+            assert pre + guide in client.get(pre + "/").text
+            assert f"https://cloudhil.com{pre}{guide}" in client.get("/sitemap.xml").text
+        assert guide in client.get("/llms.txt").text
+        assert "0.5f" in client.get("/static/cases/fpu/fpu.c").text and "Reset_Handler" in client.get("/static/cases/fpu/hello.h").text

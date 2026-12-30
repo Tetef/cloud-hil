@@ -226,6 +226,7 @@
     {% endfor %}
     {% if guide_no_board %}<p class="lead" style="margin-top:var(--s-5)"><a href="{% if lang == 'fr' %}/fr{% endif %}{{ guide_no_board }}">{% if lang == 'fr' %}Renode, QEMU, Wokwi, LabWired ou vraie carte : le guide détaillé →{% else %}Renode, QEMU, Wokwi, LabWired or a real board: the detailed guide →{% endif %}</a></p>{% endif %}
     {% if guide_claude_code %}<p class="lead"><a href="{% if lang == 'fr' %}/fr{% endif %}{{ guide_claude_code }}">{% if lang == 'fr' %}Faire tester un firmware par Claude Code sur une vraie carte : une phrase, un essai réel →{% else %}Let Claude Code test firmware on a real board: one sentence, one real run →{% endif %}</a></p>{% endif %}
+    {% if guide_fpu %}<p class="lead"><a href="{% if lang == 'fr' %}/fr{% endif %}{{ guide_fpu }}">{% if lang == 'fr' %}Calcul flottant trop lent sur STM32 : deux oublis, mesurés sur quatre cartes →{% else %}Floating point too slow on STM32: two slips, measured on four boards →{% endif %}</a></p>{% endif %}
   </div>
 </section>
 <script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[

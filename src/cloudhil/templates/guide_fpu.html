@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% set fr = lang == 'fr' %}
+{% set p = '/fr' if fr else '' %}
+{# cycles measured on 30 December 2026: board, FFT without and with the FPU, FIR with 0.5f, FIR with 0.5 (both with the FPU) #}
+{% set runs = [
+  ["STM32F429", "Cortex-M4", 2012116, 189766, 166166, 3118803],
+  ["STM32H735", "Cortex-M7", 5450537, 508114, 435390, 572856],
+  ["LPC55S69", "Cortex-M33", 3296888, 194683, 133686, 5506221],
+  ["STM32N657", "Cortex-M55", 10999094, 1498414, 588916, 1825059]
+] %}
+{% macro n(v) %}{{ "{:,}".format(v).replace(",", " " if fr else ",") }}{% endmacro %}
+{% macro x(a, b) %}{% set v = "%.1f" % (a / b) %}{{ v.replace(".", ",") if fr else v }}{% endmacro %}
+{% if fr %}
+{% set h1 = "Calcul flottant trop lent sur STM32 : le FPU ne sert peut-être pas" %}
+{% set faq = [
+  ["Comment savoir si mon firmware utilise le FPU ?", "Cherchez les fonctions de calcul logiciel dans le fichier ELF : arm-none-eabi-nm firmware.elf | grep __aeabi_f. Si __aeabi_fmul ou __aeabi_fadd apparaît, des multiplications ou des additions en float passent par du logiciel. Leurs équivalents en double commencent par __aeabi_d."],
+  ["Quelles options donner à GCC ?", "-mcpu avec le cœur de la puce, puis -mfloat-abi=hard -mfpu=auto. Avec -mfpu=auto, GCC choisit le FPU qui correspond à -mcpu. Tous les fichiers et toutes les bibliothèques du projet doivent être compilés avec la même option -mfloat-abi."],
+  ["Pourquoi le programme s'arrête-t-il dès que j'active -mfloat-abi=hard ?", "Sur Cortex-M, le FPU est éteint au démarrage. La première instruction flottante provoque une faute tant que le registre CPACR ne l'autorise pas. Mettez les deux lignes de cette page au tout début de Reset_Handler."],
+  ["Le FPU du Cortex-M4 calcule-t-il en double ?", "Non. Celui du STM32F429 et celui du LPC55S69 ne connaissent que le float. Un double y est toujours calculé par logiciel, même avec -mfloat-abi=hard. Ceux du STM32H735 et du STM32N657 savent calculer en double."],
+  ["Puis-je mesurer mon code sans avoir la carte ?", "Oui, sur les quatre cartes de cette page : envoyez vos fichiers C ou votre ELF à Cloudhil, sans compte ni clé. L'option fpu=soft permet de comparer avec le calcul logiciel."]
+] %}
+{% else %}
+{% set h1 = "Floating point too slow on STM32: the FPU may not be in use" %}
+{% set faq = [
+  ["How do I know whether my firmware uses the FPU?", "Look for the software routines in the ELF file: arm-none-eabi-nm firmware.elf | grep __aeabi_f. If __aeabi_fmul or __aeabi_fadd shows up, some float multiplications or additions go through software. The double versions start with __aeabi_d."],
+  ["Which options does GCC need?", "-mcpu with the core of your chip, then -mfloat-abi=hard -mfpu=auto. With -mfpu=auto, GCC picks the FPU that goes with -mcpu. Every file and every library of the project must be compiled with the same -mfloat-abi."],
+  ["Why does my program stop as soon as I turn on -mfloat-abi=hard?", "On Cortex-M the FPU is off at start. The first floating point instruction faults until the CPACR register allows it. Put the two lines of this page at the very beginning of Reset_Handler."],
+  ["Does the Cortex-M4 FPU compute in double?", "No. The one in the STM32F429 and the one in the LPC55S69 only know float. A double is always computed in software there, even with -mfloat-abi=hard. Those of the STM32H735 and the STM32N657 can compute in double."],
+  ["Can I measure my code without owning the board?", "Yes, on the four boards of this page: send your C files or your ELF to Cloudhil, no account and no key. The option fpu=soft lets you compare with software floating point."]
+] %}
+{% endif %}
+{% block title %}{% if fr %}Calcul flottant lent sur STM32 : activer le FPU, mesures sur quatre cartes — Cloudhil{% else %}Slow floating point on STM32: turn the FPU on, measured on four boards — Cloudhil{% endif %}{% endblock %}
+{% block description %}{% if fr %}Une option de compilation oubliée, et une FFT prend dix fois plus de temps. Une constante écrite 0.5 au lieu de 0.5f, et un filtre en prend dix-neuf. Comment le voir et le corriger, avec des mesures sur quatre cartes Cortex-M.{% else %}One missing compiler option, and an FFT takes ten times longer. One constant written 0.5 instead of 0.5f, and a filter takes nineteen times longer. How to see it and fix it, measured on four Cortex-M boards.{% endif %}{% endblock %}
+{% block ogtitle %}{{ h1 }}{% endblock %}
+{% block ogdesc %}{% if fr %}Deux oublis fréquents, leur coût mesuré sur quatre vraies cartes, et comment les corriger.{% else %}Two common slips, what they cost on four real boards, and how to fix them.{% endif %}{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">{% if fr %}Guide · mesures du 30 décembre 2026{% else %}Guide · measured on 30 December 2026{% endif %}</p>
+    <h1>{{ h1 }}</h1>
+    <p class="lead">{% if fr %}Le STM32F429 calcule une FFT de 1 024 points en {{ n(runs[0][3]) }} cycles. Compilé sans la bonne option, le même code en demande {{ n(runs[0][2]) }}. Le résultat est juste dans les deux cas et le compilateur ne dit rien : on croit la puce lente.{% else %}The STM32F429 computes a 1024-point FFT in {{ n(runs[0][3]) }} cycles. Compiled without the right option, the same code takes {{ n(runs[0][2]) }}. The result is correct in both cases and the compiler says nothing: you conclude that the chip is slow.{% endif %}</p>
+  </div>
+</section>
+<section>
+  <div class="wrap prose">
+    <h2>{% if fr %}Premier oubli : l'option de compilation{% else %}First slip: the compiler option{% endif %}</h2>
+    <p>{% if fr %}Avec <code>-mcpu=cortex-m4</code> seul, notre compilateur GCC remplace chaque opération flottante par un appel à une fonction logicielle. Il faut lui dire d'utiliser le FPU, l'unité de calcul flottant de la puce :{% else %}With <code>-mcpu=cortex-m4</code> alone, our GCC compiler replaces every floating point operation with a call to a software routine. It has to be told to use the FPU, the floating point unit of the chip:{% endif %}</p>
+    <pre>-mcpu=cortex-m4 -mfloat-abi=hard -mfpu=auto</pre>
+    {% set L = ["Sans FPU","Avec FPU","Gain"] if fr else ["Without the FPU","With the FPU","Gain"] %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}FFT de 1 024 points, en cycles{% else %}1024-point FFT, in cycles{% endif %}</th><th>{{ L[0] }}</th><th>{{ L[1] }}</th><th>{{ L[2] }}</th></tr></thead>
+      <tbody>
+        {% for r in runs %}<tr><td><strong>{{ r[0] }}</strong> ({{ r[1] }})</td><td data-l="{{ L[0] }}">{{ n(r[2]) }}</td><td data-l="{{ L[1] }}">{{ n(r[3]) }}</td><td data-l="{{ L[2] }}">× {{ x(r[2], r[3]) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>{% if fr %}Pour vérifier un firmware déjà compilé, cherchez ces fonctions logicielles dans le fichier :{% else %}To check a firmware you already built, look for those software routines in the file:{% endif %}</p>
+    <pre>arm-none-eabi-nm firmware.elf | grep __aeabi_f</pre>
+    <p>{% if fr %}Si <code>__aeabi_fmul</code> ou <code>__aeabi_fadd</code> apparaît, une partie de vos <code>float</code> ne passe pas par le FPU.{% else %}If <code>__aeabi_fmul</code> or <code>__aeabi_fadd</code> shows up, some of your <code>float</code> operations do not go through the FPU.{% endif %}</p>
+
+    <h2>{% if fr %}Second oubli : une constante sans f{% else %}Second slip: a constant without its f{% endif %}</h2>
+    <p>{% if fr %}En C, <code>0.5</code> est un <code>double</code>. Un seul dans une boucle de <code>float</code>, et la multiplication puis la somme se font en <code>double</code>. Voici le même filtre de 64 coefficients, compilé avec le FPU, avec <code>0.5f</code> puis avec <code>0.5</code> :{% else %}In C, <code>0.5</code> is a <code>double</code>. A single one in a loop of <code>float</code>, and the multiplication then the sum are done in <code>double</code>. Here is the same 64-tap filter, compiled for the FPU, with <code>0.5f</code> then with <code>0.5</code>:{% endif %}</p>
+    <pre>s += h[k] * in[n + k] * 0.5f;   // float
+s += h[k] * in[n + k] * 0.5;    // {% if fr %}calculé en double{% else %}computed in double{% endif %}</pre>
+    {% set M = ["Avec 0.5f","Avec 0.5","Écart"] if fr else ["With 0.5f","With 0.5","Gap"] %}
+    <table class="opts">
+      <thead><tr><th>{% if fr %}Filtre FIR, en cycles{% else %}FIR filter, in cycles{% endif %}</th><th>{{ M[0] }}</th><th>{{ M[1] }}</th><th>{{ M[2] }}</th></tr></thead>
+      <tbody>
+        {% for r in runs %}<tr><td><strong>{{ r[0] }}</strong> ({{ r[1] }})</td><td data-l="{{ M[0] }}">{{ n(r[4]) }}</td><td data-l="{{ M[1] }}">{{ n(r[5]) }}</td><td data-l="{{ M[2] }}">× {{ x(r[5], r[4]) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>{% if fr %}Le FPU du F429 et celui du LPC55S69 ne connaissent que le <code>float</code> : le <code>double</code> y retombe dans le logiciel. Ceux du H735 et du N657 savent calculer en <code>double</code>, d'où un écart plus faible. GCC signale ces lignes si vous le lui demandez :{% else %}The FPU of the F429 and the one of the LPC55S69 only know <code>float</code>: <code>double</code> falls back to software. Those of the H735 and the N657 can compute in <code>double</code>, hence a smaller gap. GCC points at these lines if you ask it to:{% endif %}</p>
+    <pre>-Wdouble-promotion
+
+warning: implicit conversion from 'float' to 'double'
+         to match other operand of binary expression</pre>
+
+    <h2>{% if fr %}Allumer le FPU avant de s'en servir{% else %}Turn the FPU on before using it{% endif %}</h2>
+    <p>{% if fr %}Sur Cortex-M, le FPU est éteint au démarrage. Sans ces lignes au tout début de <code>Reset_Handler</code>, le programme s'arrête à la première instruction flottante :{% else %}On Cortex-M the FPU is off at start. Without these lines at the very beginning of <code>Reset_Handler</code>, the program stops at the first floating point instruction:{% endif %}</p>
+    <pre>*(volatile uint32_t *)0xE000ED88 |= 0xFu &lt;&lt; 20;   // CPACR
+__asm volatile("dsb\n isb");</pre>
+    <p>{% if fr %}Le code de démarrage fourni par le fabricant le fait peut-être déjà : regardez dans <code>SystemInit</code>.{% else %}The start-up code of the chip's vendor may do it already: look in <code>SystemInit</code>.{% endif %}</p>
+
+    <h2>{% if fr %}Comment nous sommes tombés dessus{% else %}How we ran into it{% endif %}</h2>
+    <p>{% if fr %}Notre banc compile les fichiers C que les agents lui envoient. Jusqu'au 30 décembre 2026, il le faisait sans l'option du FPU sur trois cartes. En l'essayant nous-mêmes avec un agent, nous avons obtenu une FFT très lente ; c'est l'agent qui a signalé pourquoi. Le FPU est maintenant utilisé par défaut, et la réponse dit lequel des deux calculs a servi (<code>build.fpu</code>).{% else %}Our bench compiles the C files that agents send. Until 30 December 2026 it did so without the FPU option on three boards. Trying it ourselves with an agent, we got a very slow FFT; the agent is the one that pointed out why. The FPU is now used by default, and the answer says which of the two ran (<code>build.fpu</code>).{% endif %}</p>
+
+    <h2>{% if fr %}Refaire la mesure{% else %}Repeat the measurement{% endif %}</h2>
+    <p>{% if fr %}Le code exact : <a href="/static/cases/fpu/fpu.c">fpu.c</a> et <a href="/static/cases/fpu/hello.h">hello.h</a>. Sans carte ni compte, sur l'une des quatre :{% else %}The exact code: <a href="/static/cases/fpu/fpu.c">fpu.c</a> and <a href="/static/cases/fpu/hello.h">hello.h</a>. With no board and no account, on any of the four:{% endif %}</p>
+    <pre>curl -O https://cloudhil.com/static/cases/fpu/fpu.c
+curl -O https://cloudhil.com/static/cases/fpu/hello.h
+curl -m 200 https://cloudhil.com/api/v1/jobs/flash \
+  -F board=nucleo-f4 -F source=@fpu.c -F source=@hello.h \
+  -F optimize=O2 -F fpu=soft -F uart_seconds=2</pre>
+    <p>{% if fr %}Remplacez <code>fpu=soft</code> par <code>fpu=hard</code> et comparez <code>summary.mailbox.out</code> : la FFT, le filtre avec <code>0.5f</code>, le filtre avec <code>0.5</code>, en cycles et en hexadécimal.{% else %}Replace <code>fpu=soft</code> with <code>fpu=hard</code> and compare <code>summary.mailbox.out</code>: the FFT, the filter with <code>0.5f</code>, the filter with <code>0.5</code>, in cycles and in hexadecimal.{% endif %}</p>
+    <h2>{% if fr %}Limites de ces chiffres{% else %}Limits of these figures{% endif %}</h2>
+    <ul>
+      <li>{% if fr %}Une FFT et un filtre simples, écrits en C, compilés avec <code>-O2</code>. Une bibliothèque optimisée comme CMSIS-DSP irait plus vite.{% else %}A plain FFT and a plain filter, written in C, compiled with <code>-O2</code>. A tuned library such as CMSIS-DSP would be faster.{% endif %}</li>
+      <li>{% if fr %}Ne comparez pas les cartes entre elles : chacune tourne à sa fréquence de démarrage, sans cache allumé, avec sa propre mémoire. Seul l'écart sur une même ligne a un sens ici.{% else %}Do not compare the boards with each other: each runs at its clock at start, with no cache turned on, from its own memory. Only the gap within one line means something here.{% endif %}</li>
+      <li>{% if fr %}Une mesure par case. La carte vérifie aussi que la FFT trouve la bonne fréquence et que les deux filtres donnent le même résultat.{% else %}One measurement per cell. The board also checks that the FFT finds the right frequency and that both filters give the same result.{% endif %}</li>
+    </ul>
+    {% if guide_claude_code %}<p>{% if fr %}Pour confier ce genre de vérification à un agent : <a href="/fr{{ guide_claude_code }}">faire tester un firmware par Claude Code sur une vraie carte</a>.{% else %}To hand this kind of check to an agent: <a href="{{ guide_claude_code }}">let Claude Code test firmware on a real board</a>.{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <div class="wrap">
+    <h2>{% if fr %}Questions fréquentes{% else %}Frequently asked questions{% endif %}</h2>
+    {% for q in faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>
+    {% endfor %}
+  </div>
+</section>
+{% set faq_ld = [] %}
+{% for q in faq %}{% set _ = faq_ld.append({"@type":"Question","name":q[0],"acceptedAnswer":{"@type":"Answer","text":q[1]}}) %}{% endfor %}
+<script type="application/ld+json">{{ {"@context":"https://schema.org","@graph":[
+ {"@type":"TechArticle","@id":canon ~ "#article","headline":h1,"inLanguage":lang,"datePublished":"2026-12-30","dateModified":"2026-12-30","url":canon,"author":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"publisher":{"@type":"Organization","name":"Cloudhil","url":"https://cloudhil.com/"},"about":["STM32","FPU","Cortex-M","GCC","floating point","FFT","FIR"]},
+ {"@type":"FAQPage","@id":canon ~ "#faq","inLanguage":lang,"mainEntity":faq_ld}
+]} | tojson }}</script>
+{% endblock %}
