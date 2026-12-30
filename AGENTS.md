@@ -88,6 +88,12 @@ curl -fsSL -o hello.c https://cloudhil.tech/hello/src/hello.c
 curl -sS -X POST https://cloudhil.tech/api/v1/jobs/flash -F board=nucleo-f4 -F source=@hello.c -F uart_seconds=2
 ```
 
+No curl, only an HTTP tool: send the same request as JSON, `Content-Type: application/json`, to the same address. `elf_base64` takes the place of `sources` for an image you built.
+
+```json
+{"board": "nucleo-f4", "sources": [{"name": "main.c", "text": "<the file>"}], "optimize": "O2", "uart_seconds": 2}
+```
+
 For several files, repeat the field: `-F source=@main.c -F source=@util.h`. Do not send `firmware` and `source` together.
 
 - Files: `.c`, `.h`, `.s`, `.S`, at most 16 files and 256 KiB in all. Names use letters, digits, `_`, `.` and `-`, and do not start with `cloudhil`.

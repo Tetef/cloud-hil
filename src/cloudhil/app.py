@@ -183,6 +183,7 @@ templates.env.globals["contact"] = CONTACT_EMAIL
 # to: every answer of the bench says where to write instead. The result_token is in the same
 # answer and the space is public, hence the last sentence.
 FLASH_PATH = "/api/v1/jobs/flash"
+FLASH_JSON_PATH = "/api/v1/jobs/flash/json"  # not public: where _JsonFlash sends a JSON body
 QUESTIONS_URL = "https://github.com/Tetef/cloud-hil/discussions"
 QUESTIONS = (
     f"A problem, a question, a board you miss: {QUESTIONS_URL} (agents can post, if their human agrees). "
@@ -247,6 +248,22 @@ class _HeadToGet:
         await self.app(scope, receive, send_head)
 
 
+class _JsonFlash:
+    """A flash sent in JSON goes to a route of its own at the same address. Agents that have an HTTP tool and
+    no curl wrote the multipart by hand, without its CRLF line ends, and were refused (trial of 2026-12-30)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path") == FLASH_PATH:
+            kind = next((v for k, v in scope.get("headers") or [] if k == b"content-type"), b"")
+            if kind.split(b";")[0].strip().lower() == b"application/json":
+                scope = {**scope, "path": FLASH_JSON_PATH, "raw_path": FLASH_JSON_PATH.encode()}
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_JsonFlash)
 app.add_middleware(_HeadToGet)
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
@@ -2619,6 +2636,9 @@ BUILD_NOTE = (
     "Built on the bench host with the fixed command above. Compiling locally is the better way when you can: "
     "it is faster, and you choose the flags, the libraries and the linker script."
 )
+JSON_FLASH_FIELDS = {"board", "sources", "elf_base64", "elf_url", "filename", "optimize", "fpu", "uart_seconds", "caches", "session"}
+JSON_FLASH_MAX = 3_000_000  # an ELF of 2,000,000 bytes in base64, and its fields
+JSON_EXAMPLE = '{"board": "nucleo-f4", "sources": [{"name": "main.c", "text": "..."}], "uart_seconds": 2}'
 BUILD_SOFT_NOTE = (
     "Floating point runs in software in this build, about ten times slower than the FPU: this chip starts with its FPU "
     "off and your sources do not turn it on. Put these lines first in Reset_Handler, as in the hello, and send again: "
@@ -2795,6 +2815,8 @@ def _build_on_bench(
         "them with the board's fixed command and the answer carries `build` = `{where, command, log, seconds, elf_bytes, note}`. "
         "A build the compiler refuses answers 400 `BUILD_FAILED` with `detail.build.log`; nothing is flashed. "
         "Compiling locally stays the better way: faster, and the flags, libraries and linker script are yours.\n\n"
+        "The same fields are taken as JSON (`Content-Type: application/json`), for a caller that has no multipart: "
+        f"`{JSON_EXAMPLE}`, or `elf_base64` in place of `sources`.\n\n"
         "A run lasts at most 10 minutes (`uart_seconds`, 0 to 600, default 20), then the board is erased for privacy. "
         "Up to 20 s the call blocks until programming, the run and the erase are over: about 10 to 35 s "
         "for a 2 s run, under a minute for a 20 s run. Answer: `{ok, job, result_token, result_url, board, summary, result}`. "
@@ -2954,6 +2976,29 @@ def _api_flash_run(
         _flash_or_start(request, board, firmware, uart_seconds, session, key_hash=key_hash, plan=plan, caches=caches_on),
         response,
     )
+
+
+@app.post(FLASH_JSON_PATH, include_in_schema=False)
+async def api_flash_json(request: Request, response: Response):
+    """The flash route for a JSON body (see _JsonFlash). Same fields, same rules, same answers."""
+    from cloudhil.mcp_http import flash_from_args
+
+    if int(request.headers.get("content-length") or 0) > JSON_FLASH_MAX:
+        _api_error(413, "BODY_REJECTED", f"a JSON body is at most {JSON_FLASH_MAX} bytes")
+    try:
+        args = json.loads(await request.body())
+    except ValueError as exc:
+        _api_error(400, "BODY_REJECTED", f"not valid JSON: {exc}"[:200], hint=JSON_EXAMPLE)
+    if not isinstance(args, dict):
+        _api_error(400, "BODY_REJECTED", "a JSON object is expected", hint=JSON_EXAMPLE)
+    unknown = sorted(set(args) - JSON_FLASH_FIELDS)
+    if unknown:
+        _api_error(400, "BODY_REJECTED", f"unknown field: {str(unknown[0])[:40]}",
+                   hint="Fields: " + ", ".join(sorted(JSON_FLASH_FIELDS)) + ". " + JSON_EXAMPLE)
+    try:
+        return await flash_from_args(args, request, response, session=str(args.get("session") or ""))
+    except ValueError as exc:
+        _api_error(400, "SOURCE_REJECTED" if args.get("sources") else "ELF_REJECTED", str(exc), hint=JSON_EXAMPLE)
 
 
 def _accepted(answer: dict, response: Response | None) -> dict:
@@ -4215,7 +4260,7 @@ async def _bad_request(request: Request, exc: RequestValidationError):
 async def _say_where_to_write(request: Request, response: Response) -> Response:
     """A refused flash whose `detail` is a sentence or a list keeps that shape: `questions` goes
     beside it. A detailed refusal already carries it (see api_flash)."""
-    if request.url.path != FLASH_PATH:
+    if request.url.path not in (FLASH_PATH, FLASH_JSON_PATH):
         return response
     try:
         body = json.loads(response.body)
@@ -4224,6 +4269,8 @@ async def _say_where_to_write(request: Request, response: Response) -> Response:
     if not isinstance(body, dict) or (isinstance(body.get("detail"), dict) and body["detail"].get("questions")):
         return response
     headers = {k: v for k, v in response.headers.items() if k not in ("content-length", "content-type")}
+    if body.get("detail") == "There was an error parsing the body":
+        body["hint"] = "A multipart body ends each line with CRLF. Without curl, send JSON to the same address: " + JSON_EXAMPLE
     return JSONResponse({**body, "questions": QUESTIONS}, status_code=response.status_code, headers=headers)
 
 

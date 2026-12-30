@@ -368,7 +368,7 @@ async def _call_tool_async(name: str, args: dict, request: Request) -> dict:
 async def _run_tool(name: str, args: dict, request: Request) -> dict:
     from fastapi import HTTPException
 
-    from cloudhil.app import _boards_live, api_flash, api_job
+    from cloudhil.app import _boards_live, api_job
 
     if name == "list_boards":
         return _text({"boards": _boards_live()})
@@ -393,17 +393,31 @@ async def _run_tool(name: str, args: dict, request: Request) -> dict:
         return _text(row)
     if name != "flash_elf":
         return _text(f"unknown tool {name}", True)
-    board = (args.get("board") or "").strip()
-    if board not in BOARDS:
-        return _text("unknown board id", True)
+    try:
+        return _text(await flash_from_args(args, request))
+    except ValueError as exc:
+        return _text(str(exc), True)
+    except HTTPException as exc:
+        return _text(exc.detail if exc.detail else str(exc.status_code), True)
+
+
+async def flash_from_args(args: dict, request: Request, response: Response | None = None, session: str = "") -> dict:
+    """The flash route with its fields in a JSON object: the tool flash_elf, and POST /api/v1/jobs/flash in JSON.
+    ValueError: the arguments are not usable, in one sentence. HTTPException: the route's own refusal."""
+    from cloudhil.app import api_flash
+
+    board = args.get("board")
+    if not isinstance(board, str) or board.strip() not in BOARDS:
+        raise ValueError("unknown board id")
+    board = board.strip()
     sources = []
     raw_sources = args.get("sources")
     if raw_sources:
         if not isinstance(raw_sources, list) or args.get("elf_base64") or args.get("elf_url"):
-            return _text("pass sources (a list of {name, text}) or an ELF, not both", True)
+            raise ValueError("pass sources (a list of {name, text}) or an ELF, not both")
         for item in raw_sources[:64]:
             if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not isinstance(item.get("text"), str):
-                return _text("each source is {name, text}", True)
+                raise ValueError("each source is {name, text}")
             sources.append(
                 UploadFile(
                     file=BytesIO(item["text"].encode("utf-8")),
@@ -417,7 +431,7 @@ async def _run_tool(name: str, args: dict, request: Request) -> dict:
             # May download elf_url: keep it off the event loop.
             blob, filename = await run_in_threadpool(_elf_from_args, args)
         except ValueError as exc:
-            return _text(str(exc) + " (or `sources` to have C files built on the bench host)", True)
+            raise ValueError(str(exc) + " (or `sources` to have C files built on the bench host)") from None
     if board in {"nucleo-n6", "lpc55569-evk"} and not filename.lower().endswith(".elf"):
         filename = "firmware.elf"
     # args["voucher"] is deprecated: old clients may still send it, it is ignored.
@@ -433,24 +447,21 @@ async def _run_tool(name: str, args: dict, request: Request) -> dict:
             filename=filename,
             headers=Headers({"content-type": "application/octet-stream"}),
         )
-    try:
-        # The flash blocks for up to a few minutes: worker thread, never the event loop.
-        result = await run_in_threadpool(
-            api_flash,
-            request=request,
-            board=board,
-            firmware=upload,
-            source=sources,
-            optimize=str(args.get("optimize") or ""),
-            fpu=str(args.get("fpu") or ""),
-            uart_seconds=f"{uart_s:.2f}",
-            session="",
-            caches=str(args.get("caches") or ""),
-            authorization=request.headers.get("authorization"),
-        )
-    except HTTPException as exc:
-        return _text(exc.detail if exc.detail else str(exc.status_code), True)
-    return _text(result)
+    # The flash blocks for up to a few minutes: worker thread, never the event loop.
+    return await run_in_threadpool(
+        api_flash,
+        request=request,
+        board=board,
+        firmware=upload,
+        source=sources,
+        optimize=str(args.get("optimize") or ""),
+        fpu=str(args.get("fpu") or ""),
+        uart_seconds=f"{uart_s:.2f}",
+        session=session,
+        caches=str(args.get("caches") or ""),
+        authorization=request.headers.get("authorization"),
+        response=response,
+    )
 
 
 def _cors() -> dict[str, str]:

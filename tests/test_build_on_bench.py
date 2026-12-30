@@ -425,3 +425,48 @@ def test_float_code_links_for_the_fpu_on_the_four_boards(board):
     rc, elf, log = _local_build(board, {"main.c": main}, "-O2")
     assert rc == 0 and elf, log
     assert b"__aeabi_fmul" not in elf
+
+
+# --- the same request in JSON --------------------------------------------------------
+
+def test_the_flash_route_takes_json_at_the_same_address(client):
+    """Agents with an HTTP tool and no curl wrote the multipart by hand and were refused (2026-12-30)."""
+    url, ip = "/api/v1/jobs/flash", {"X-Real-IP": IP}
+    seen = {}
+
+    def flash(request, board, firmware, uart_seconds, session, **kw):
+        seen.update(board=board, seconds=uart_seconds, plan=kw["plan"], caches=kw["caches"],
+                    image=firmware.file.read() if firmware else None)
+        return {"ok": True, "status": seen.get("status", "ok"), "job": "x"}
+
+    with patch("cloudhil.app._flash_or_start", side_effect=flash):
+        r = client.post(url, headers=ip, json={"board": "nucleo-f4", "sources": [{"name": "main.c", "text": "int main(void){}"}],
+                                               "optimize": "O2", "fpu": "soft", "uart_seconds": 3})
+        assert r.status_code == 200 and r.json()["questions"], r.text
+        assert seen["board"] == "nucleo-f4" and float(seen["seconds"]) == 3 and seen["image"] is None
+        assert seen["plan"] == ("-O2", {"main.c": b"int main(void){}"}, "soft", False)
+        r = client.post(url, headers=ip, json={"board": "disco-h7", "elf_base64": base64.b64encode(b"\x7fELF").decode(), "caches": "on"})
+        assert r.status_code == 200 and seen["image"] == b"\x7fELF" and seen["plan"] is None and seen["caches"] is True
+        seen["status"] = "running"
+        assert client.post(url, headers=ip, json={"board": "nucleo-f4", "elf_base64": "f0VMRg=="}).status_code == 202
+    refused = [
+        ({"content": b"{", "headers": {**ip, "content-type": "application/json"}}, "BODY_REJECTED"),
+        ({"json": [1], "headers": ip}, "BODY_REJECTED"),
+        ({"json": {"board": "nucleo-f4", "firmware": "x"}, "headers": ip}, "BODY_REJECTED"),
+        ({"json": {"board": "nope", "elf_base64": "f0VMRg=="}, "headers": ip}, "ELF_REJECTED"),
+        ({"json": {"board": 3, "sources": [{"name": "a.c", "text": "x"}]}, "headers": ip}, "SOURCE_REJECTED"),
+        ({"json": {"board": "nucleo-f4", "sources": [{"name": "a.c"}]}, "headers": ip}, "SOURCE_REJECTED"),
+        ({"json": {"board": "nucleo-f4"}, "headers": ip}, "ELF_REJECTED"),
+        ({"json": {"board": "nucleo-f4", "elf_base64": "f0VMRg==", "session": "s"}, "headers": ip}, "KEY_REQUIRED"),
+    ]
+    for args, code in refused:
+        appmod._anon_flash_hits.clear()
+        r = client.post(url, **args)
+        assert r.status_code in (400, 401) and r.json()["detail"]["code"] == code, r.text
+        assert "github.com" in r.text                       # every refusal says where to write
+    # a multipart written by hand with bare newlines: refused as before, with the way out
+    r = client.post(url, content=b'--B\nContent-Disposition: form-data; name="board"\n\nnucleo-f4\n--B--\n',
+                    headers={**ip, "content-type": "multipart/form-data; boundary=B"})
+    assert r.status_code == 400 and r.json()["detail"] == "There was an error parsing the body"
+    assert "application/json" in client.get("/openapi.json").text and "JSON" in r.json()["hint"]
+    assert "/flash/json" not in client.get("/openapi.json").text
